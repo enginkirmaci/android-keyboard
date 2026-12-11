@@ -148,7 +148,7 @@ Commands used below:
 
 ---
 
-### Task 6: Mic key on QWERTY brings the panel back
+### Task 6 ✅ (code done 2026-12-12; phone check at Checkpoint 2): Mic key on QWERTY brings the panel back
 
 **Description:** After the Keyboard key, the user is on QWERTY for the current field. While the setting is on, `ActionRegistry.getActionOverride` maps the action bar's mic key (`VoiceInputAction`) to the panel action instead of the normal voice window, and the next field focus opens the panel again. `UixManager.activateInternalVoiceIME()` skips overrides on purpose; leave it opening the normal window.
 
@@ -158,7 +158,7 @@ Commands used below:
 - [ ] Setting off: the mic key opens the normal voice window as today.
 
 **Verification:**
-- [ ] Build succeeds: `./gradlew assembleUnstableDebug`
+- [x] Build succeeds: `./gradlew assembleUnstableDebug`
 - [ ] Manual check: the three cases above
 
 **Dependencies:** Task 1

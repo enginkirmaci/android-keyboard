@@ -810,6 +810,10 @@ class UixManager(private val latinIME: LatinIME) {
 
         currWindowAction.value = action
 
+        // However the panel opened (on showing, or from the mic key), it now counts as offered
+        // for this field: after its Keyboard key, an input restart must not bring it back
+        if (action == VoiceOnlyPanelAction) voiceOnlyPanelOfferedForInput = true
+
         if (persistentStates[action] == null) {
             persistentStates[action] = action.persistentState?.let { it(keyboardManagerForAction) }
         }

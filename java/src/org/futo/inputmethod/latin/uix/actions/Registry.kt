@@ -13,6 +13,7 @@ import org.futo.inputmethod.latin.uix.Action
 import org.futo.inputmethod.latin.uix.PreferenceUtils
 import org.futo.inputmethod.latin.uix.SettingsKey
 import org.futo.inputmethod.latin.uix.USE_SYSTEM_VOICE_INPUT
+import org.futo.inputmethod.latin.uix.VOICE_ONLY_KEYBOARD
 import org.futo.inputmethod.latin.uix.actions.clipboard.ClipboardHistoryAction
 import org.futo.inputmethod.latin.uix.actions.fonttyper.FontTyperAction
 import org.futo.inputmethod.latin.uix.getSetting
@@ -74,6 +75,10 @@ object ActionRegistry {
             val useSystemVoiceInput = context.getSetting(USE_SYSTEM_VOICE_INPUT)
             if(useSystemVoiceInput) {
                 SystemVoiceInputAction
+            } else if(context.getSetting(VOICE_ONLY_KEYBOARD)) {
+                // With the voice-only keyboard on, the mic means the voice-only panel (same rule
+                // as UixManager.voiceOnlyPanelEnabled). activateInternalVoiceIME skips this.
+                VoiceOnlyPanelAction
             } else {
                 VoiceInputAction
             }

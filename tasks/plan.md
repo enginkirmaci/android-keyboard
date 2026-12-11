@@ -69,7 +69,7 @@ Full task bodies (acceptance criteria, verification, files) are in `tasks/todo.m
 - [x] Task 3: Send key sends the confirmed text
 - [x] Task 4: Undo key removes everything entered since the panel opened or the last Send
 - [x] Task 5: Emoji key opens emoji and returns to the panel
-- [ ] Task 6: Mic key on QWERTY brings the panel back
+- [x] Task 6: Mic key on QWERTY brings the panel back
 
 ### Checkpoint 2
 - [ ] Full loop on a device in WhatsApp and one other chat app: dictate → undo → dictate → send, emoji in between
