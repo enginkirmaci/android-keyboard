@@ -3,9 +3,17 @@ package org.futo.inputmethod.latin.uix.settings.pages
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.uix.ANIMATE_BUBBLE
@@ -14,6 +22,15 @@ import org.futo.inputmethod.latin.uix.CAN_EXPAND_SPACE
 import org.futo.inputmethod.latin.uix.DISALLOW_SYMBOLS
 import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.ELEVENLABS_API_KEY
+import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT
+import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT_MANUAL
+import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT_TURN_PREDICTION
+import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT_VAD
+import org.futo.inputmethod.latin.uix.ELEVENLABS_FILTER_BACKGROUND
+import org.futo.inputmethod.latin.uix.ELEVENLABS_KEEPALIVE_MS
+import org.futo.inputmethod.latin.uix.ELEVENLABS_MODEL
+import org.futo.inputmethod.latin.uix.ELEVENLABS_MULTILANG
+import org.futo.inputmethod.latin.uix.ELEVENLABS_SILENCE_SECS
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
 import org.futo.inputmethod.latin.uix.SYSTEM_VOICE_INPUT_PACKAGE
 import org.futo.inputmethod.latin.uix.USE_PERSONAL_DICT
@@ -23,7 +40,9 @@ import org.futo.inputmethod.latin.uix.VOICE_BACKEND
 import org.futo.inputmethod.latin.uix.VOICE_BACKEND_ELEVENLABS
 import org.futo.inputmethod.latin.uix.VOICE_BACKEND_WHISPER
 import org.futo.inputmethod.latin.uix.settings.DropDownPickerSettingItem
+import org.futo.inputmethod.latin.uix.settings.SettingItem
 import org.futo.inputmethod.latin.uix.settings.SettingTextField
+import org.futo.inputmethod.latin.uix.settings.SettingToggleDataStore
 import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
 import org.futo.inputmethod.latin.uix.settings.Tip
 import org.futo.inputmethod.latin.uix.settings.UserSetting
@@ -32,6 +51,10 @@ import org.futo.inputmethod.latin.uix.settings.useDataStore
 import org.futo.inputmethod.latin.uix.settings.useDataStoreValue
 import org.futo.inputmethod.latin.uix.settings.userSettingNavigationItem
 import org.futo.inputmethod.latin.uix.settings.userSettingToggleDataStore
+import org.futo.inputmethod.latin.uix.theme.Typography
+import org.futo.voiceinput.shared.elevenlabs.ElevenLabsProtocol
+import java.util.Locale
+import kotlin.math.roundToInt
 
 private val visibilityCheckNotSystemVoiceInput = @Composable {
     useDataStoreValue(USE_SYSTEM_VOICE_INPUT) == false
@@ -152,6 +175,7 @@ val VoiceInputMenu = UserSettingsMenu(
                     placeholder = stringResource(R.string.voice_input_settings_elevenlabs_key_placeholder),
                     field = ELEVENLABS_API_KEY
                 )
+                ElevenLabsRecognizerSettings()
             }
         },
 
@@ -220,3 +244,100 @@ val VoiceInputMenu = UserSettingsMenu(
         //}
     )
 )
+
+/**
+ * The recognizer options the desktop Scribe panel exposes: what the model hears,
+ * not how the text is typed. Defaults match that panel, language stays the
+ * keyboard's own: the first active language is the primary hint.
+ */
+@Composable
+private fun ElevenLabsRecognizerSettings() {
+    val res = LocalResources.current
+
+    val model = useDataStore(ELEVENLABS_MODEL)
+    DropDownPickerSettingItem(
+        label = stringResource(R.string.voice_input_settings_elevenlabs_model),
+        options = listOf(
+            ElevenLabsProtocol.MODEL_SCRIBE_V3_LIVE,
+            ElevenLabsProtocol.MODEL_SCRIBE_V2_REALTIME
+        ),
+        selection = model.value,
+        onSet = { model.setValue(it) },
+        getDisplayName = { it.removePrefix("scribe_") }
+    )
+
+    val commit = useDataStore(ELEVENLABS_COMMIT)
+    DropDownPickerSettingItem(
+        label = stringResource(R.string.voice_input_settings_elevenlabs_commit),
+        options = listOf(
+            ELEVENLABS_COMMIT_TURN_PREDICTION,
+            ELEVENLABS_COMMIT_VAD,
+            ELEVENLABS_COMMIT_MANUAL
+        ),
+        selection = commit.value,
+        onSet = { commit.setValue(it) },
+        getDisplayName = { it }
+    )
+
+    val silence = useDataStore(ELEVENLABS_SILENCE_SECS)
+    SettingItem(
+        title = stringResource(R.string.voice_input_settings_elevenlabs_silence),
+        content = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { silence.setValue(stepSilence(silence.value, -SILENCE_STEP_SECS)) }) {
+                    Text("\u2212", style = Typography.Heading.Medium)
+                }
+
+                Text(
+                    text = formatSilence(silence.value),
+                    modifier = Modifier.widthIn(min = 56.dp),
+                    textAlign = TextAlign.Center,
+                    style = Typography.Body.Regular
+                )
+
+                IconButton(onClick = { silence.setValue(stepSilence(silence.value, SILENCE_STEP_SECS)) }) {
+                    Text("+", style = Typography.Heading.Medium)
+                }
+            }
+        }
+    )
+
+    val keepalive = useDataStore(ELEVENLABS_KEEPALIVE_MS)
+    DropDownPickerSettingItem(
+        label = stringResource(R.string.voice_input_settings_elevenlabs_keepalive),
+        options = listOf("0", "1000", "5000", "10000"),
+        selection = keepalive.value,
+        onSet = { keepalive.setValue(it) },
+        getDisplayName = {
+            if (it == "0") {
+                res.getString(R.string.voice_input_settings_elevenlabs_keepalive_off)
+            } else {
+                "${it.toLong() / 1000} s"
+            }
+        }
+    )
+
+    SettingToggleDataStore(
+        title = stringResource(R.string.voice_input_settings_elevenlabs_filter_background),
+        subtitle = stringResource(R.string.voice_input_settings_elevenlabs_filter_background_subtitle),
+        setting = ELEVENLABS_FILTER_BACKGROUND
+    )
+
+    SettingToggleDataStore(
+        title = stringResource(R.string.voice_input_settings_elevenlabs_multilang),
+        subtitle = stringResource(R.string.voice_input_settings_elevenlabs_multilang_subtitle),
+        setting = ELEVENLABS_MULTILANG
+    )
+}
+
+private const val SILENCE_STEP_SECS = 0.1
+
+private fun formatSilence(value: String): String =
+    String.format(Locale.ROOT, "%.1f s", value.toDoubleOrNull() ?: 2.5)
+
+/** Stored as text so the panel shows "2.5" rather than a float's long tail. */
+private fun stepSilence(value: String, delta: Double): String {
+    val current = value.toDoubleOrNull() ?: 2.5
+    val next = ((current + delta) * 10).roundToInt() / 10.0
+    return next.coerceIn(0.1, 3.0).toString()
+}

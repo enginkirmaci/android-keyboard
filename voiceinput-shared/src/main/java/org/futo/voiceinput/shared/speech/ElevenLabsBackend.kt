@@ -26,6 +26,11 @@ class ElevenLabsBackend(
     private val model: String = ElevenLabsProtocol.MODEL_SCRIBE_V3_LIVE,
     private val endpoint: String = ElevenLabsProtocol.DEFAULT_ENDPOINT,
     private val sampleRate: Int = 16000,
+    private val commitStrategy: String = ElevenLabsProtocol.DEFAULT_COMMIT_STRATEGY,
+    private val silenceThresholdSecs: Double = ElevenLabsProtocol.DEFAULT_SILENCE_THRESHOLD_SECS,
+    private val filterBackgroundAudio: Boolean = false,
+    private val multilangMode: Boolean = false,
+    private val keepaliveIntervalMs: Long = 0,
 ) : SpeechBackend {
     companion object {
         private const val TAG = "ElevenLabsBackend"
@@ -107,6 +112,8 @@ class ElevenLabsBackend(
             return
         }
 
+        // The keyboard's active languages arrive as a set that preserves their order,
+        // so the first one is the primary language and the rest are hints.
         val codes = config.languages
             .mapNotNull { runCatching { it.toWhisperString() }.getOrNull() }
             .distinct()
@@ -121,6 +128,11 @@ class ElevenLabsBackend(
             languageCode = languageCode,
             secondaryLanguages = codes.drop(1),
             keyterms = config.glossary.filter { it.isNotBlank() }.map { it.trim() },
+            commitStrategy = commitStrategy,
+            silenceThresholdSecs = silenceThresholdSecs,
+            filterBackgroundAudio = filterBackgroundAudio,
+            multilangMode = multilangMode,
+            keepaliveIntervalMs = keepaliveIntervalMs,
         )
 
         val created = ElevenLabsClient(

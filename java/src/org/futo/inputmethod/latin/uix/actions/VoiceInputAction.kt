@@ -39,6 +39,12 @@ import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
 import org.futo.inputmethod.latin.uix.PersistentActionState
 import org.futo.inputmethod.latin.uix.ResourceHelper
 import org.futo.inputmethod.latin.uix.ELEVENLABS_API_KEY
+import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT
+import org.futo.inputmethod.latin.uix.ELEVENLABS_FILTER_BACKGROUND
+import org.futo.inputmethod.latin.uix.ELEVENLABS_KEEPALIVE_MS
+import org.futo.inputmethod.latin.uix.ELEVENLABS_MODEL
+import org.futo.inputmethod.latin.uix.ELEVENLABS_MULTILANG
+import org.futo.inputmethod.latin.uix.ELEVENLABS_SILENCE_SECS
 import org.futo.inputmethod.latin.uix.USE_PERSONAL_DICT
 import org.futo.inputmethod.latin.uix.USE_VAD_AUTOSTOP
 import org.futo.inputmethod.latin.uix.VERBOSE_PROGRESS
@@ -65,6 +71,7 @@ import org.futo.voiceinput.shared.whisper.ModelManager
 import org.futo.voiceinput.shared.whisper.MultiModelRunConfiguration
 import org.futo.voiceinput.shared.speech.ElevenLabsBackend
 import org.futo.voiceinput.shared.speech.SpeechBackend
+import org.futo.voiceinput.shared.elevenlabs.ElevenLabsProtocol
 import java.util.Locale
 
 val SystemVoiceInputAction = Action(
@@ -339,7 +346,15 @@ val VoiceInputAction = Action(icon = R.drawable.mic_fill,
             val backend = if (useCloudEngine) {
                 ElevenLabsBackend(
                     apiKey = context.getSetting(ELEVENLABS_API_KEY),
-                    scope = manager.getLifecycleScope()
+                    scope = manager.getLifecycleScope(),
+                    model = context.getSetting(ELEVENLABS_MODEL),
+                    commitStrategy = context.getSetting(ELEVENLABS_COMMIT),
+                    silenceThresholdSecs = context.getSetting(ELEVENLABS_SILENCE_SECS)
+                        .toDoubleOrNull() ?: ElevenLabsProtocol.DEFAULT_SILENCE_THRESHOLD_SECS,
+                    filterBackgroundAudio = context.getSetting(ELEVENLABS_FILTER_BACKGROUND),
+                    multilangMode = context.getSetting(ELEVENLABS_MULTILANG),
+                    keepaliveIntervalMs = context.getSetting(ELEVENLABS_KEEPALIVE_MS)
+                        .toLongOrNull() ?: 0L
                 )
             } else {
                 null

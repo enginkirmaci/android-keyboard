@@ -408,6 +408,49 @@ val ELEVENLABS_API_KEY = SettingsKey(
     default = ""
 )
 
+/**
+ * Recognizer options for the ElevenLabs realtime engine. The defaults mirror the
+ * desktop Scribe panel: Scribe v3 Live, turn prediction, a 2.5 s silence fallback
+ * and mixed-language speech on.
+ */
+const val ELEVENLABS_COMMIT_TURN_PREDICTION = "turn_prediction"
+const val ELEVENLABS_COMMIT_VAD = "vad"
+const val ELEVENLABS_COMMIT_MANUAL = "manual"
+
+val ELEVENLABS_MODEL = SettingsKey(
+    key = stringPreferencesKey("elevenLabsModel"),
+    default = "scribe_v3_live"
+)
+
+val ELEVENLABS_COMMIT = SettingsKey(
+    key = stringPreferencesKey("elevenLabsCommit"),
+    default = ELEVENLABS_COMMIT_TURN_PREDICTION
+)
+
+/** Silence in seconds; stored as text so it reads back exactly what the panel shows. */
+val ELEVENLABS_SILENCE_SECS = SettingsKey(
+    key = stringPreferencesKey("elevenLabsSilenceSecs"),
+    default = "2.5"
+)
+
+/** Ask the server's voice-activity detector to ignore nearby conversations. */
+val ELEVENLABS_FILTER_BACKGROUND = SettingsKey(
+    key = booleanPreferencesKey("elevenLabsFilterBackground"),
+    default = false
+)
+
+/** Follow a speaker who switches language mid-sentence. Scribe v3 Live only. */
+val ELEVENLABS_MULTILANG = SettingsKey(
+    key = booleanPreferencesKey("elevenLabsMultilang"),
+    default = true
+)
+
+/** 0 turns keepalive off; anything else is milliseconds between keepalive partials. */
+val ELEVENLABS_KEEPALIVE_MS = SettingsKey(
+    key = stringPreferencesKey("elevenLabsKeepaliveMs"),
+    default = "0"
+)
+
 val USE_TRANSFORMER_FINETUNING = SettingsKey(
     key = booleanPreferencesKey("useTransformerFinetuning2"),
     default = false

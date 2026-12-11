@@ -718,4 +718,13 @@ Default is %1$s</string>
     <string name="voice_input_settings_engine_cloud_warning">Audio is sent to ElevenLabs for transcription. Everything else in the keyboard stays offline.</string>
     <string name="voice_input_settings_elevenlabs_key">ElevenLabs API key</string>
     <string name="voice_input_settings_elevenlabs_key_placeholder">Paste your API key</string>
+    <string name="voice_input_settings_elevenlabs_model">Model</string>
+    <string name="voice_input_settings_elevenlabs_commit">Commit</string>
+    <string name="voice_input_settings_elevenlabs_silence">Silence</string>
+    <string name="voice_input_settings_elevenlabs_filter_background">Ignore background speech</string>
+    <string name="voice_input_settings_elevenlabs_filter_background_subtitle">Ask the server to skip nearby conversations and ambient noise. It can also drop a quiet speaker.</string>
+    <string name="voice_input_settings_elevenlabs_multilang">Mixed-language speech</string>
+    <string name="voice_input_settings_elevenlabs_multilang_subtitle">Follow a speaker who switches language mid-sentence, each language in its own script. Scribe v3 Live only.</string>
+    <string name="voice_input_settings_elevenlabs_keepalive">Keepalive</string>
+    <string name="voice_input_settings_elevenlabs_keepalive_off">Off</string>
 </resources>
