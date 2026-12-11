@@ -86,9 +86,11 @@ olmadığını gösteriyor.
 
 ## Open Questions
 
-- **Geri alma kapsamı:** Geri al'ın yazılan metni "tümüyle" geri alması
-  istendi. Bugün yalnız *son* dikteyi geri alıyor. Panel açıldığından beri dikte
-  edilen her şeyi mi silmeli?
+- ~~**Geri alma kapsamı**~~ — **Karar (2026-12-12): hepsi birden.** Paneldeki
+  Geri al tek basışta, panel açıldığından ya da son Gönder'den beri girilen her
+  şeyi (bütün dikteler ve aradaki emojiler) siler. İmleç o noktanın gerisine
+  taşınmışsa ya da metin seçiliyse `Ctrl+Z`'ye düşer. Eylem çubuğundaki undo
+  tuşu bugünkü gibi yalnız son dikteyi geri alır. Ayrıntı: `tasks/plan.md`.
 - **Geri dönüş:** Klavye tuşu harf düzenine geçtikten sonra kullanıcı sesli
   panele nasıl döner? Mikrofon tuşuyla mı, yoksa bir sonraki metin alanı
   açıldığında kendiliğinden mi?

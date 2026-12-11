@@ -1,0 +1,255 @@
+# Voice-only keyboard panel — tasks
+
+Plan: `tasks/plan.md`. Spec: `docs/ideas/voice-only-panel.md`.
+
+Commands used below:
+- Unit tests: `./gradlew :voiceinput-shared:testDebugUnitTest` (baseline 2026-12-12: 47 tests, 8 suites, all passing)
+- Build: `./gradlew assembleUnstableDebug`
+- Local setup on this Mac: `JAVA_HOME=/opt/homebrew/opt/openjdk@17`, SDK at `/opt/homebrew/share/android-commandlinetools` (in the git-ignored `local.properties`). The Docker route is in `docs/ideas/soniox-dictation.md`, "0. gün — derleme".
+- Paths: `uix/` = `java/src/org/futo/inputmethod/latin/uix/`, `shared/` = `voiceinput-shared/src/main/java/org/futo/voiceinput/shared/`
+
+---
+
+## Phase 1: Tracer bullet
+
+### Task 1: Setting opens the panel instead of the letter keys; Keyboard key returns to QWERTY
+
+**Description:** Add the "Voice-only keyboard" setting. Register a `VoiceOnlyPanelAction` (appended to `AllActionsMap`, `shownInEditor = false`) whose window, `VoiceOnlyPanelWindow`, hides the letter keys and has no title bar. When the setting is on and a text field gets focus, `UixManager.inputStarted()` opens it through `onActionActivated`. The panel draws the Solo layout (mic in the centre, four corner keys with the design's icons); only the Keyboard key works yet: it closes the panel and shows QWERTY.
+
+**Acceptance criteria:**
+- [ ] Settings → Voice input has a "Voice-only keyboard" toggle, off by default; with it off nothing changes from today.
+- [ ] With it on, focusing a text field shows the panel at the normal keyboard height, no title bar, no letter keys; password, number, phone and date fields still get QWERTY.
+- [ ] Tapping the Keyboard key shows QWERTY; existing action indices are unchanged (the new action is last in the map) and it doesn't appear in the action editor.
+
+**Verification:**
+- [ ] Build succeeds: `./gradlew assembleUnstableDebug`
+- [ ] Manual check: toggle on → a chat field → panel; a password field → QWERTY; Keyboard key → QWERTY; switch fields → panel again; the action bar's existing keys still trigger the same actions
+
+**Dependencies:** None
+
+**Files likely touched:**
+- `uix/VoiceInputSettingKeys.kt` (new `VOICE_ONLY_KEYBOARD` key)
+- `java/res/values/strings-uix.xml`
+- `uix/settings/pages/VoiceInput.kt`
+- `uix/Action.kt` (`showWindowBar` flag on `ActionWindow`)
+- `uix/UixManager.kt` (`inputStarted` opens the panel; `ActionViewWithHeader` honours `showWindowBar`)
+- `uix/actions/Registry.kt` (register the action)
+- `uix/actions/VoiceOnlyPanel.kt` (new)
+
+**Estimated scope:** Medium. Seven files is over the usual limit, but four are one- to five-line edits (setting key, two strings, toggle, map entry). Splitting them off would leave a setting with nothing behind it, which isn't a vertical slice.
+
+---
+
+### Task 2: Mic dictates into the field and the panel stays open
+
+**Description:** Extract the dictation logic from `VoiceInputActionWindow` into `DictationSession` (settings, backend choice, one `RecognizerView`, `textToType`, commit, `LastDictation`, close). The existing mic window uses it with unchanged behaviour. Give `RecognizerView` a read-only `phase` state and error text so the panel can follow loading, listening, processing and errors without rendering `Content()`. Add the pure `VoicePanelState` machine (Ready → Listening → Processing → Review, Error; word count; `undoEnabled`). The panel's mic starts a session on tap, finishes it on the next tap (or on silence auto-stop), shows the timer while listening and the word count in Review, and stays open for the next dictation.
+
+**Acceptance criteria:**
+- [ ] Tap mic → listening (timer shown) → tap again or silence → text appears in the field → panel shows Review with the word count; tapping the mic again starts a fresh dictation.
+- [ ] Missing mic permission, no model / no API key, and a backend error (e.g. network) each show a readable message on the panel and leave the mic in Ready.
+- [ ] `VoicePanelState` transitions are unit tested (cancel and each error back to Ready; an empty result doesn't count as text). With the setting off, the normal mic window behaves as before: closes after finishing, auto-Enter and Undo still work.
+
+**Verification:**
+- [ ] Tests pass: `./gradlew :voiceinput-shared:testDebugUnitTest`
+- [ ] Build succeeds: `./gradlew assembleUnstableDebug`
+- [ ] Manual check: three dictations in a row in one field with both whisper and ElevenLabs; no stuck mic indicator after closing the panel; revoke mic permission and clear the API key to see both errors
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `uix/actions/DictationSession.kt` (new, extracted)
+- `uix/actions/VoiceInputAction.kt` (uses `DictationSession`)
+- `uix/actions/VoiceOnlyPanel.kt`
+- `shared/RecognizerView.kt` (read-only `phase` + error text)
+- `shared/speech/VoicePanelState.kt` (new) + `voiceinput-shared/src/test/.../speech/VoicePanelStateTest.kt` (new)
+
+**Estimated scope:** Medium–Large (5 files + 1 test); highest-risk task, do it before anything else. If it runs long, split off the `RecognizerView.phase` change as its own small task first.
+
+---
+
+## Checkpoint 1: After Tasks 1–2
+- [ ] Unit tests pass, build is clean
+- [ ] Panel opens on field focus, dictates repeatedly, Keyboard key returns to QWERTY
+- [ ] Setting off: the normal mic flow is unchanged (auto-Enter on and off, Undo after a dictation)
+- [ ] Review with human before proceeding
+
+---
+
+## Phase 2: The four corner actions
+
+### Task 3: Send key sends the confirmed text
+
+**Description:** Send runs `sendEditorAction()`, falling back to a raw Enter when the app declares no action — the same path auto-Enter uses. It is enabled when the field has text (checked around the cursor when the panel opens and after each panel action, so text from QWERTY, emoji or dictation all count) and disabled while listening. After sending it clears `LastDictation`, moves the Undo anchor to the cursor (Task 4) and returns the panel to Ready. Auto-Enter is ignored while the panel is open.
+
+**Acceptance criteria:**
+- [ ] In WhatsApp, dictate then tap Send → the message is sent and the panel is back to Ready (also when the app restarts input after sending).
+- [ ] Send is disabled on an empty field and while listening; text typed on QWERTY before returning to the panel enables it.
+- [ ] With auto-Enter on, the panel still waits for Send.
+
+**Verification:**
+- [ ] Tests pass: `./gradlew :voiceinput-shared:testDebugUnitTest` (state: send disabled while listening, Ready after send)
+- [ ] Manual check: WhatsApp + one app without a send action (a notes app: Send adds a new line)
+
+**Dependencies:** Task 2
+
+**Files likely touched:**
+- `uix/actions/VoiceOnlyPanel.kt`
+- `uix/actions/DictationSession.kt` (skip auto-Enter when used by the panel)
+- `shared/speech/VoicePanelState.kt` + test
+
+**Estimated scope:** Small (2–3 files)
+
+---
+
+### Task 4: Undo key removes everything entered since the panel opened or the last Send
+
+**Description:** The panel keeps an anchor: the cursor position when it opened for this field, after each Send, and when it comes back from QWERTY (not when it comes back from the emoji window). Undo deletes everything between the anchor and the cursor in one step — all dictations and any emoji in between. If the cursor is now before the anchor or text is selected, it falls back to Ctrl+Z. If the app gives no cursor position, it falls back to today's `LastDictation` check. Undo is disabled when nothing follows the anchor. The deletion rule is a pure `undoSpan(anchor, cursor, hasSelection)` in `voiceinput-shared`. The action bar's undo key is unchanged.
+
+**Acceptance criteria:**
+- [ ] Dictate three times (with an emoji in between), tap Undo once → all of it is gone, the field is as it was when the panel opened, Undo and Send are disabled.
+- [ ] Text that was in the field before the panel opened, and messages already sent, are never removed; after Send, Undo only covers what comes next.
+- [ ] Cursor moved before the anchor, or a selection → Ctrl+Z; app without a cursor position → last dictation only. `undoSpan` unit tests cover these cases plus "nothing after the anchor".
+
+**Verification:**
+- [ ] Tests pass: `./gradlew :voiceinput-shared:testDebugUnitTest` (`UndoSpanTest`)
+- [ ] Manual check: the cases above in WhatsApp and one other chat app, starting with a field that already has text in it
+
+**Dependencies:** Task 2; Task 5 for the emoji case of the first criterion
+
+**Files likely touched:**
+- `uix/actions/VoiceOnlyPanel.kt` (anchor, Undo key)
+- `uix/Action.kt` + `uix/UixManager.kt` (`KeyboardManagerForAction.cursorPosition(): Int?` from extracted text)
+- `shared/speech/UndoSpan.kt` (new) + `voiceinput-shared/src/test/.../speech/UndoSpanTest.kt` (new)
+
+**Estimated scope:** Medium (4–5 files)
+
+---
+
+### Task 5: Emoji key opens emoji and returns to the panel
+
+**Description:** Emoji opens the existing emoji window. While the voice-only setting is on, closing the emoji window (back or close) reopens the panel instead of QWERTY. Emoji picked go into the field and leave the panel's state in Review with Send enabled.
+
+**Acceptance criteria:**
+- [ ] Emoji key → emoji window; pick two emoji → both in the field.
+- [ ] Back from the emoji window → panel, not QWERTY; Send is enabled.
+- [ ] With the setting off, closing the emoji window still returns to QWERTY.
+
+**Verification:**
+- [ ] Build succeeds: `./gradlew assembleUnstableDebug`
+- [ ] Manual check: the three cases above
+
+**Dependencies:** Task 3 (Send state after emoji)
+
+**Files likely touched:**
+- `uix/actions/VoiceOnlyPanel.kt`
+- `uix/UixManager.kt` (return-to-panel rule after a window closes)
+
+**Estimated scope:** Small (2 files)
+
+---
+
+### Task 6: Mic key on QWERTY brings the panel back
+
+**Description:** After the Keyboard key, the user is on QWERTY for the current field. While the setting is on, `ActionRegistry.getActionOverride` maps the action bar's mic key (`VoiceInputAction`) to the panel action instead of the normal voice window, and the next field focus opens the panel again. `UixManager.activateInternalVoiceIME()` skips overrides on purpose; leave it opening the normal window.
+
+**Acceptance criteria:**
+- [ ] Keyboard key → QWERTY → mic key → panel.
+- [ ] Keyboard key → QWERTY → switch to another field → panel.
+- [ ] Setting off: the mic key opens the normal voice window as today.
+
+**Verification:**
+- [ ] Build succeeds: `./gradlew assembleUnstableDebug`
+- [ ] Manual check: the three cases above
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `uix/actions/Registry.kt` (`getActionOverride`)
+- `uix/UixManager.kt` (remember "QWERTY for this field" until the next `inputStarted`)
+
+**Estimated scope:** Small (2 files)
+
+---
+
+## Checkpoint 2: After Tasks 3–6
+- [ ] Unit tests pass, build is clean
+- [ ] Full loop on a device in WhatsApp and one other chat app: dictate → undo → dictate → emoji → send
+- [ ] Review with human before proceeding
+
+---
+
+## Phase 3: Low-vision legibility
+
+### Task 7: Corner keys answer to their whole quadrant
+
+**Description:** Add the pure `panelHitTarget(x, y, width, height, micRadius)` in `voiceinput-shared` and replace per-key click handlers with one pointer handler over the panel that routes taps through it. The mic circle wins over the quadrants.
+
+**Acceptance criteria:**
+- [ ] A tap anywhere in a quarter of the panel (outside the mic circle) triggers that corner's action.
+- [ ] A tap inside the mic circle always goes to the mic, including near quadrant borders.
+- [ ] Unit tests cover the four corners, the centre, each border line and the mic edge.
+
+**Verification:**
+- [ ] Tests pass: `./gradlew :voiceinput-shared:testDebugUnitTest`
+- [ ] Manual check: tap near the middle of each quadrant edge and just outside the mic
+
+**Dependencies:** Tasks 3–5
+
+**Files likely touched:**
+- `shared/speech/PanelHitTarget.kt` (new) + `voiceinput-shared/src/test/.../speech/PanelHitTargetTest.kt` (new)
+- `uix/actions/VoiceOnlyPanel.kt`
+
+**Estimated scope:** Small (3 files)
+
+---
+
+### Task 8: Labels, readable state text, clear disabled Send
+
+**Description:** Add "Keyboard", "Emoji", "Undo", "Send" labels under the corner icons; move the status line (timer / word count) and hint text to the main text colour at a larger size; show disabled Send as an outline with a readable label instead of 30% opacity. Size the mic from the panel height so it fits short keyboards. No new colours.
+
+**Acceptance criteria:**
+- [ ] Every corner key shows its label; content descriptions match the labels.
+- [ ] Hint and status text use the main text colour and are clearly larger than the design's 11–12.5 px.
+- [ ] Disabled Send is distinguishable from enabled Send without relying on opacity, and its label stays readable.
+
+**Verification:**
+- [ ] Build succeeds: `./gradlew assembleUnstableDebug`
+- [ ] Manual check: screenshot at the smallest and largest keyboard height settings; compare layout with `docs/design/voice-keyboard-concepts/01-solo.html`
+
+**Dependencies:** Task 7
+
+**Files likely touched:**
+- `uix/actions/VoiceOnlyPanel.kt`
+- `java/res/values/strings-uix.xml`
+
+**Estimated scope:** Small (2 files)
+
+---
+
+### Task 9: A sound and a vibration for each state
+
+**Description:** Give start listening, stopped, undone and sent each a distinct vibration and sound, using `SoundPlayer` (start/cancel sounds exist; add what is missing) and the vibrator. Sounds follow the existing `ENABLE_SOUND` setting; also announce "Sent" / "Undone" through `manager.announce`.
+
+**Acceptance criteria:**
+- [ ] Each of the four events has a vibration that feels different from the others.
+- [ ] With sound on, each event plays a sound; with `ENABLE_SOUND` off, none do.
+- [ ] Undo and Send are announced for accessibility services.
+
+**Verification:**
+- [ ] Build succeeds: `./gradlew assembleUnstableDebug`
+- [ ] Manual check: eyes closed, run dictate → undo → dictate → send and name each event from feel and sound
+
+**Dependencies:** Tasks 3–4
+
+**Files likely touched:**
+- `uix/actions/VoiceOnlyPanel.kt`
+- `shared/SoundPlayer.kt` (+ new sound resources if needed)
+
+**Estimated scope:** Small–Medium (2–4 files)
+
+---
+
+## Checkpoint 3: Complete
+- [ ] All acceptance criteria met; unit tests pass; build is clean
+- [ ] The spec's assumption tests run with a partial-sight user: can they read the field to review? mis-tap count in 5 minutes? state known with sound off? does silence auto-stop cut them off?
+- [ ] Ready for review
