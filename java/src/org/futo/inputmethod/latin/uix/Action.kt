@@ -72,6 +72,13 @@ interface KeyboardManagerForAction {
     fun appSupportsImageInsertion(schema: String, ignoreConnectionOverride: Boolean): Boolean
     fun backspace(amount: Int)
 
+    /**
+     * Deletes [text] right before the cursor when it is still exactly what the keyboard
+     * inserted last, so the undo key can take back a dictation. Returns false when the
+     * cursor moved on or the field no longer ends with that text.
+     */
+    fun deleteInsertedText(text: String): Boolean
+
     fun closeActionWindow()
     fun forceActionWindowAboveKeyboard(to: Boolean)
 

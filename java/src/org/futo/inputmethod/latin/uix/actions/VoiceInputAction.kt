@@ -290,6 +290,7 @@ private class VoiceInputActionWindow(
         manager.getLifecycleScope().launch(Dispatchers.Main) {
             val sanitized = ModelOutputSanitizer.sanitize(result, inputTransaction.textContext)
             inputTransaction.commit(sanitized)
+            LastDictation.remember(sanitized)
 
             // A chat message usually wants the send key right after the transcript. Apps
             // that declare a send/go/search action want performEditorAction; a raw Enter
@@ -300,6 +301,9 @@ private class VoiceInputActionWindow(
                 if (!inputTransaction.sendEditorAction()) {
                     manager.sendKeyEvent(KeyEvent.KEYCODE_ENTER, 0)
                 }
+                // The message went out (or a line was added); there is no insertion left
+                // at the cursor for the undo key to take back.
+                LastDictation.forget()
             }
 
             manager.announce(result)

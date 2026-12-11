@@ -383,6 +383,17 @@ class UixActionKeyboardManager(val uixManager: UixManager, val latinIME: LatinIM
         }
     }
 
+    override fun deleteInsertedText(text: String): Boolean {
+        if (text.isEmpty()) return false
+
+        val connection = latinIME.currentInputConnection ?: return false
+        val before = connection.getTextBeforeCursor(text.length, 0)?.toString() ?: return false
+        if (before != text) return false
+
+        connection.deleteSurroundingText(text.length, 0)
+        return true
+    }
+
     override fun closeActionWindow() {
         uixManager.closeActionWindow()
     }
@@ -1722,5 +1733,4 @@ class UixManager(private val latinIME: LatinIME) {
     val extraTopTouchHeight: Int
         get() = if(floatingPreeditShown) floatingPreeditHeight.value else 0
 }
-
 

@@ -70,6 +70,20 @@ Düzeltme:
 - Testler: `ElevenLabsClientTest` (kısmi → tam metin, uzun oturumda segment
   birikimi, zaman damgalı commit).
 
+## 4. Dikteyi geri alma
+
+Undo tuşu `Ctrl+Z` gönderiyordu ve uygulamanın kendi geri alma yığınına güveniyordu.
+Dikte metni doğrudan `InputConnection`'a yazıldığı için o yığın metni hiç görmüyor,
+tuş da hiçbir şey yapmıyordu.
+
+- Dikte commit edildiğinde metin `LastDictation`'a yazılır.
+- Undo'ya basıldığında imlecin hemen solundaki metin hâlâ aynıysa
+  `deleteSurroundingText` ile silinir ve kayıt temizlenir.
+- Metin değişmişse (kullanıcı yazmaya devam etmişse) ya da imleç taşınmışsa kayıt
+  atılır ve eski davranış, `Ctrl+Z`, uygulanır.
+- Otomatik Enter açıkken mesaj gittiği için kayıt tutulmaz: geri alınacak bir
+  ekleme kalmaz.
+
 ## Ayar anahtarları
 
 | Anahtar | Varsayılan | Nerede |
@@ -87,3 +101,4 @@ Düzeltme:
 - Eylem bildirmeyen ve Enter'ı yeni satır sayan uygulamalarda (WhatsApp'ın
   varsayılanı gibi) IME'nin yapabileceği bir şey yok; uygulamanın kendi
   "Enter ile gönder" ayarı açılmalı.
+- Undo yalnızca **son** diktatörü geri alır; ikinci basış normal `Ctrl+Z`'ye düşer.
