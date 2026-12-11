@@ -128,6 +128,7 @@ import org.futo.inputmethod.latin.uix.actions.BugViewerAction
 import org.futo.inputmethod.latin.uix.actions.BugViewerState
 import org.futo.inputmethod.latin.uix.actions.KeyboardModeAction
 import org.futo.inputmethod.latin.uix.actions.PersistentEmojiState
+import org.futo.inputmethod.latin.uix.actions.VoiceOnlyPanelAction
 import org.futo.inputmethod.latin.uix.actions.keyCode
 import org.futo.inputmethod.latin.uix.actions.keyCodeAlt
 import org.futo.inputmethod.latin.uix.resizing.KeyboardResizers
@@ -153,6 +154,7 @@ import org.futo.inputmethod.v2keyboard.OneHandedKeyboardSize
 import org.futo.inputmethod.v2keyboard.RegularKeyboardSize
 import org.futo.inputmethod.v2keyboard.SplitKeyboardSize
 import org.futo.inputmethod.v2keyboard.opposite
+import org.futo.voiceinput.shared.speech.VoicePanelFields
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -836,7 +838,7 @@ class UixManager(private val latinIME: LatinIME) {
                     }
                 )
             ) {
-                if (mainKeyboardHidden.value || isInputOverridden.value) {
+                if ((mainKeyboardHidden.value || isInputOverridden.value) && windowImpl.showWindowBar) {
                     ActionWindowBar(
                         onBack = { closeActionWindow(true) },
                         canExpand = currWindowAction.value!!.canShowKeyboard,
@@ -851,8 +853,19 @@ class UixManager(private val latinIME: LatinIME) {
                         .height(with(LocalDensity.current) {
                             currWindowActionWindow.value?.fixedWindowHeight ?: ((latinIME
                                 .getInputViewHeight()
+                                .let {
+                                    // The letter keys are never measured if the window opened
+                                    // before they were first shown; use the computed size then
+                                    if (it <= 0 && !windowImpl.showWindowBar) {
+                                        latinIME.size.value?.height ?: it
+                                    } else {
+                                        it
+                                    }
+                                }
                                 .toFloat() / heightDiv.toFloat()).toDp() +
-                                    if (actionsExpanded) ActionBarHeight else 0.dp)
+                                    (if (actionsExpanded) ActionBarHeight else 0.dp) +
+                                    // Without the title bar, the window takes the bar's height too
+                                    (if (mainKeyboardHidden.value && !windowImpl.showWindowBar) ActionBarHeight else 0.dp))
                         })
                         .safeKeyboardPadding()
                 ) {
@@ -1643,13 +1656,31 @@ class UixManager(private val latinIME: LatinIME) {
         }else if(BugViewerState.isBugViewerPendingOpen) {
             BugViewerState.clearPendingOpen()
             onActionActivated(BugViewerAction)
+        }else if(shouldOpenVoiceOnlyPanel(editorInfo)) {
+            onActionActivated(VoiceOnlyPanelAction)
+            // Only count it as offered if it did open, so a restart of the field retries
+            voiceOnlyPanelOfferedForInput = currWindowAction.value == VoiceOnlyPanelAction
         }
 
         quickClipState.value = QuickClip.getCurrentState(latinIME)
         floatingPreeditEditing.value = false
     }
 
+    // Set once the voice-only panel was opened for the current field, so an app restarting input
+    // on the same field doesn't reopen it after the user switched to the letter keys.
+    private var voiceOnlyPanelOfferedForInput = false
+
+    private fun shouldOpenVoiceOnlyPanel(editorInfo: EditorInfo?): Boolean {
+        if(editorInfo == null) return false
+        if(voiceOnlyPanelOfferedForInput) return false
+        if(!latinIME.getSetting(VOICE_ONLY_KEYBOARD)) return false
+        // The setting's toggle is hidden while system voice input is used
+        if(latinIME.getSetting(USE_SYSTEM_VOICE_INPUT)) return false
+        return VoicePanelFields.accepts(editorInfo.inputType)
+    }
+
     fun onInputFinishing() {
+        voiceOnlyPanelOfferedForInput = false
         closeActionWindow()
         languageSwitcherDialog?.dismiss()
         isShowingActionEditor.value = false

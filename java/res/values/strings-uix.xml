@@ -603,6 +603,14 @@
     <string name="voice_input_settings_auto_enter_subtitle">Sends Enter after the transcript, so a chat message goes out without tapping send.</string>
     <string name="voice_input_settings_strip_periods">Remove periods</string>
     <string name="voice_input_settings_strip_periods_subtitle">Types the transcript without the period at the end of each sentence. Decimals like 3.14 and addresses like example.com keep their dots.</string>
+    <string name="voice_input_settings_voice_only_keyboard">Voice-only keyboard</string>
+    <string name="voice_input_settings_voice_only_keyboard_subtitle">Shows one large microphone instead of the letter keys in text fields. Password, number, phone and date fields still get the normal keyboard.</string>
+    <string name="action_voice_only_panel_title">Voice-only panel</string>
+    <string name="voice_only_panel_switch_to_keyboard">Switch to keyboard</string>
+    <string name="voice_only_panel_emoji">Emoji</string>
+    <string name="voice_only_panel_undo">Undo</string>
+    <string name="voice_only_panel_send">Send</string>
+    <string name="voice_only_panel_start_dictation">Start dictation</string>
     <string name="voice_input_settings_animate_bubble">Animations</string>
     <string name="voice_input_settings_animate_bubble_subtitle">Display a bubble that reacts to speech</string>
     <string name="voice_input_settings_change_models">Models</string>

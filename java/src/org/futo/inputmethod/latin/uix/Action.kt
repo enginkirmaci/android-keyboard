@@ -147,6 +147,10 @@ abstract class ActionWindow {
     open val fixedWindowHeight: Dp?
         get() = null
 
+    /** Whether the title bar (window name and back button) is drawn when the keys are hidden. */
+    open val showWindowBar: Boolean
+        get() = true
+
     @Composable
     abstract fun windowName(): String
 

@@ -74,6 +74,15 @@ val STRIP_SENTENCE_PERIODS = SettingsKey(
     default = false
 )
 
+/**
+ * Show the voice-only panel (one large mic and four corner keys) instead of the letter keys
+ * when an ordinary text field gets focus. An accessibility option; off by default.
+ */
+val VOICE_ONLY_KEYBOARD = SettingsKey(
+    key = booleanPreferencesKey("voice_only_keyboard"),
+    default = false
+)
+
 val ENGLISH_MODEL_INDEX = SettingsKey(
     key = intPreferencesKey("english_model_index"),
     default = 0

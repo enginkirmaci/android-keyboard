@@ -42,6 +42,7 @@ import org.futo.inputmethod.latin.uix.USE_VAD_AUTOSTOP
 import org.futo.inputmethod.latin.uix.VOICE_BACKEND
 import org.futo.inputmethod.latin.uix.VOICE_BACKEND_ELEVENLABS
 import org.futo.inputmethod.latin.uix.VOICE_BACKEND_WHISPER
+import org.futo.inputmethod.latin.uix.VOICE_ONLY_KEYBOARD
 import org.futo.inputmethod.latin.uix.settings.DropDownPickerSettingItem
 import org.futo.inputmethod.latin.uix.settings.SettingItem
 import org.futo.inputmethod.latin.uix.settings.SettingTextField
@@ -266,6 +267,12 @@ val VoiceInputMenu = UserSettingsMenu(
             title = R.string.voice_input_settings_strip_periods,
             subtitle = R.string.voice_input_settings_strip_periods_subtitle,
             setting = STRIP_SENTENCE_PERIODS
+        ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
+
+        userSettingToggleDataStore(
+            title = R.string.voice_input_settings_voice_only_keyboard,
+            subtitle = R.string.voice_input_settings_voice_only_keyboard_subtitle,
+            setting = VOICE_ONLY_KEYBOARD
         ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
 
         userSettingToggleDataStore(

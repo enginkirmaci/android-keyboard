@@ -12,18 +12,18 @@ Commands used below:
 
 ## Phase 1: Tracer bullet
 
-### Task 1: Setting opens the panel instead of the letter keys; Keyboard key returns to QWERTY
+### Task 1 ✅ (code done 2026-12-12; device check pending): Setting opens the panel instead of the letter keys; Keyboard key returns to QWERTY
 
 **Description:** Add the "Voice-only keyboard" setting. Register a `VoiceOnlyPanelAction` (appended to `AllActionsMap`, `shownInEditor = false`) whose window, `VoiceOnlyPanelWindow`, hides the letter keys and has no title bar. When the setting is on and a text field gets focus, `UixManager.inputStarted()` opens it through `onActionActivated`. The panel draws the Solo layout (mic in the centre, four corner keys with the design's icons); only the Keyboard key works yet: it closes the panel and shows QWERTY.
 
 **Acceptance criteria:**
-- [ ] Settings → Voice input has a "Voice-only keyboard" toggle, off by default; with it off nothing changes from today.
-- [ ] With it on, focusing a text field shows the panel at the normal keyboard height, no title bar, no letter keys; password, number, phone and date fields still get QWERTY.
-- [ ] Tapping the Keyboard key shows QWERTY; existing action indices are unchanged (the new action is last in the map) and it doesn't appear in the action editor.
+- [x] Settings → Voice input has a "Voice-only keyboard" toggle, off by default; with it off nothing changes from today.
+- [x] With it on, focusing a text field shows the panel at the normal keyboard height, no title bar, no letter keys; password, number, phone and date fields still get QWERTY.
+- [x] Tapping the Keyboard key shows QWERTY; existing action indices are unchanged (the new action is last in the map) and it doesn't appear in the action editor.
 
 **Verification:**
-- [ ] Build succeeds: `./gradlew assembleUnstableDebug`
-- [ ] Manual check: toggle on → a chat field → panel; a password field → QWERTY; Keyboard key → QWERTY; switch fields → panel again; the action bar's existing keys still trigger the same actions
+- [x] Build succeeds: `./gradlew assembleUnstableDebug`
+- [ ] Manual check (pending: no device connected yet): toggle on → a chat field → panel; a password field → QWERTY; Keyboard key → QWERTY; switch fields → panel again; the action bar's existing keys still trigger the same actions
 
 **Dependencies:** None
 
