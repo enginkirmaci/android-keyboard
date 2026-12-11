@@ -77,7 +77,7 @@ class ElevenLabsClient(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                handle(text)
+                dispatch(text)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -113,7 +113,14 @@ class ElevenLabsClient(
         webSocket = null
     }
 
-    private fun handle(raw: String) {
+    /**
+     * Visible for tests: the caller only needs a listener, not a socket.
+     *
+     * Partial transcripts are per segment, so every callback carries the accumulated
+     * transcript instead. A caller that replaces its composing text with the last
+     * segment would otherwise drop everything already dictated.
+     */
+    internal fun dispatch(raw: String) {
         val obj: JsonObject = try {
             json.parseToJsonElement(raw) as JsonObject
         } catch (e: Exception) {
@@ -131,10 +138,11 @@ class ElevenLabsClient(
             ElevenLabsProtocol.MESSAGE_PARTIAL -> {
                 val text = obj["text"]?.jsonPrimitive?.content ?: return
                 accumulator.onPartial(text)
-                listener.onPartial(text)
+                listener.onPartial(accumulator.text)
             }
 
-            ElevenLabsProtocol.MESSAGE_COMMITTED -> {
+            ElevenLabsProtocol.MESSAGE_COMMITTED,
+            ElevenLabsProtocol.MESSAGE_COMMITTED_TIMESTAMPS -> {
                 val text = obj["text"]?.jsonPrimitive?.content ?: return
                 accumulator.onCommitted(text)
                 listener.onCommitted(text)

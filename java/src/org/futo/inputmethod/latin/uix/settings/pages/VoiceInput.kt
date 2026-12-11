@@ -18,6 +18,7 @@ import androidx.core.content.getSystemService
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.uix.ANIMATE_BUBBLE
 import org.futo.inputmethod.latin.uix.AUDIO_FOCUS
+import org.futo.inputmethod.latin.uix.AUTO_ENTER_AFTER_DICTATION
 import org.futo.inputmethod.latin.uix.CAN_EXPAND_SPACE
 import org.futo.inputmethod.latin.uix.DISALLOW_SYMBOLS
 import org.futo.inputmethod.latin.uix.ENABLE_SOUND
@@ -33,6 +34,7 @@ import org.futo.inputmethod.latin.uix.ELEVENLABS_MULTILANG
 import org.futo.inputmethod.latin.uix.ELEVENLABS_SILENCE_SECS
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
 import org.futo.inputmethod.latin.uix.SYSTEM_VOICE_INPUT_PACKAGE
+import org.futo.inputmethod.latin.uix.SILENCE_AUTOSTOP_SECS
 import org.futo.inputmethod.latin.uix.USE_PERSONAL_DICT
 import org.futo.inputmethod.latin.uix.USE_SYSTEM_VOICE_INPUT
 import org.futo.inputmethod.latin.uix.USE_VAD_AUTOSTOP
@@ -229,6 +231,36 @@ val VoiceInputMenu = UserSettingsMenu(
             setting = USE_VAD_AUTOSTOP
         ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
 
+        UserSetting(
+            name = R.string.voice_input_settings_autostop_duration,
+            visibilityCheck = {
+                visibilityCheckNotSystemVoiceInput() && useDataStoreValue(USE_VAD_AUTOSTOP)
+            }
+        ) {
+            val silence = useDataStore(SILENCE_AUTOSTOP_SECS)
+
+            SettingItem(
+                title = stringResource(R.string.voice_input_settings_autostop_duration),
+                subtitle = stringResource(R.string.voice_input_settings_autostop_duration_subtitle),
+                content = {
+                    SecondsStepper(
+                        value = silence.value,
+                        onChange = { silence.setValue(it) },
+                        fallback = 2.5,
+                        min = 0.5,
+                        max = 10.0,
+                        step = 0.5
+                    )
+                }
+            )
+        },
+
+        userSettingToggleDataStore(
+            title = R.string.voice_input_settings_auto_enter,
+            subtitle = R.string.voice_input_settings_auto_enter_subtitle,
+            setting = AUTO_ENTER_AFTER_DICTATION
+        ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
+
         userSettingToggleDataStore(
             title = R.string.voice_input_settings_animate_bubble,
             subtitle = R.string.voice_input_settings_animate_bubble_subtitle,
@@ -283,22 +315,14 @@ private fun ElevenLabsRecognizerSettings() {
     SettingItem(
         title = stringResource(R.string.voice_input_settings_elevenlabs_silence),
         content = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { silence.setValue(stepSilence(silence.value, -SILENCE_STEP_SECS)) }) {
-                    Text("\u2212", style = Typography.Heading.Medium)
-                }
-
-                Text(
-                    text = formatSilence(silence.value),
-                    modifier = Modifier.widthIn(min = 56.dp),
-                    textAlign = TextAlign.Center,
-                    style = Typography.Body.Regular
-                )
-
-                IconButton(onClick = { silence.setValue(stepSilence(silence.value, SILENCE_STEP_SECS)) }) {
-                    Text("+", style = Typography.Heading.Medium)
-                }
-            }
+            SecondsStepper(
+                value = silence.value,
+                onChange = { silence.setValue(it) },
+                fallback = 2.5,
+                min = 0.1,
+                max = 3.0,
+                step = 0.1
+            )
         }
     )
 
@@ -330,14 +354,40 @@ private fun ElevenLabsRecognizerSettings() {
     )
 }
 
-private const val SILENCE_STEP_SECS = 0.1
+/** A label with a −/+ pair; both silence settings are stored as text seconds. */
+@Composable
+private fun SecondsStepper(
+    value: String,
+    onChange: (String) -> Unit,
+    fallback: Double,
+    min: Double,
+    max: Double,
+    step: Double,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { onChange(stepSeconds(value, -step, fallback, min, max)) }) {
+            Text("\u2212", style = Typography.Heading.Medium)
+        }
 
-private fun formatSilence(value: String): String =
-    String.format(Locale.ROOT, "%.1f s", value.toDoubleOrNull() ?: 2.5)
+        Text(
+            text = formatSeconds(value, fallback),
+            modifier = Modifier.widthIn(min = 56.dp),
+            textAlign = TextAlign.Center,
+            style = Typography.Body.Regular
+        )
 
-/** Stored as text so the panel shows "2.5" rather than a float's long tail. */
-private fun stepSilence(value: String, delta: Double): String {
-    val current = value.toDoubleOrNull() ?: 2.5
+        IconButton(onClick = { onChange(stepSeconds(value, step, fallback, min, max)) }) {
+            Text("+", style = Typography.Heading.Medium)
+        }
+    }
+}
+
+private fun formatSeconds(value: String, fallback: Double): String =
+    String.format(Locale.ROOT, "%.1f s", value.toDoubleOrNull() ?: fallback)
+
+/** Stored as text so the row shows "2.5" rather than a float's long tail. */
+private fun stepSeconds(value: String, delta: Double, fallback: Double, min: Double, max: Double): String {
+    val current = value.toDoubleOrNull() ?: fallback
     val next = ((current + delta) * 10).roundToInt() / 10.0
-    return next.coerceIn(0.1, 3.0).toString()
+    return next.coerceIn(min, max).toString()
 }

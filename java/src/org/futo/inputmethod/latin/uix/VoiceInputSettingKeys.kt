@@ -2,6 +2,7 @@ package org.futo.inputmethod.latin.uix
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 
 val ENABLE_SOUND = SettingsKey(
@@ -47,6 +48,21 @@ val AUDIO_FOCUS = SettingsKey(
 val USE_VAD_AUTOSTOP = SettingsKey(
     key = booleanPreferencesKey("use_vad_autostop"),
     default = true
+)
+
+/**
+ * Silence, in seconds as text, after which a take stops by itself once speech has
+ * been heard. Only used while [USE_VAD_AUTOSTOP] is on.
+ */
+val SILENCE_AUTOSTOP_SECS = SettingsKey(
+    key = stringPreferencesKey("silence_autostop_secs"),
+    default = "2.5"
+)
+
+/** Send Enter after a finished dictation, so a chat message goes out on its own. */
+val AUTO_ENTER_AFTER_DICTATION = SettingsKey(
+    key = booleanPreferencesKey("auto_enter_after_dictation"),
+    default = false
 )
 
 val ENGLISH_MODEL_INDEX = SettingsKey(

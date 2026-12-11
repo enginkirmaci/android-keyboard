@@ -33,6 +33,7 @@ import org.futo.voiceinput.shared.speech.BackendConfig
 import org.futo.voiceinput.shared.speech.BackendError
 import org.futo.voiceinput.shared.speech.FinishResult
 import org.futo.voiceinput.shared.speech.PushResult
+import org.futo.voiceinput.shared.speech.SilenceAutoStop
 import org.futo.voiceinput.shared.speech.SpeechBackend
 import org.futo.voiceinput.shared.speech.WhisperBackend
 import org.futo.voiceinput.shared.types.AudioRecognizerListener
@@ -47,6 +48,12 @@ import java.nio.ShortBuffer
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sqrt
+
+/** A 30 ms frame louder than this counts as speech even when the VAD model disagrees. */
+private const val SPEECH_RMS_THRESHOLD = 0.008f
+
+/** 0.6 s at 16 kHz: the start sound has played and the microphone has settled. */
+private const val START_SOUND_SAMPLES = 9600L
 
 private fun getRecordingDeviceKind(type: Int): String {
     return when (type) {
@@ -80,7 +87,9 @@ data class RecordingSettings(
     val preferBluetoothMic: Boolean,
     val requestAudioFocus: Boolean,
     val canExpandSpace: Boolean,
-    val useVADAutoStop: Boolean
+    /** Silence, in milliseconds, after which a take stops by itself. 0 turns it off. */
+    val silenceAutoStopMs: Long,
+    val useVADAutoStop: Boolean,
 )
 
 data class AudioRecognizerSettings(
@@ -122,6 +131,7 @@ class AudioRecognizer(
 
     private val canExpandSpace = settings.recordingConfiguration.canExpandSpace
     private val useVAD = settings.recordingConfiguration.useVADAutoStop
+    private val silenceAutoStopMs = settings.recordingConfiguration.silenceAutoStopMs
 
     private var recorderJob: Job? = null
     private var modelJob: Job? = null
@@ -319,8 +329,15 @@ class AudioRecognizer(
         var isMicBlocked = false
 
         val vadSampleBuffer = ShortBuffer.allocate(480)
-        var numConsecutiveNonSpeech = 0
         var numConsecutiveSpeech = 0
+
+        // The silence counter owns the "stop by itself" decision; the counters above only
+        // drive the magnitude UI and the "did the user talk at all" state.
+        val autoStop = if (useVAD && silenceAutoStopMs > 0) {
+            SilenceAutoStop(silenceAutoStopMs)
+        } else {
+            null
+        }
 
         val samples = ShortArray(1600)
 
@@ -330,31 +347,35 @@ class AudioRecognizer(
             if (nRead <= 0) break
             yield()
 
-            val hasNotTalkedRecently = hasTalked && (numConsecutiveNonSpeech > 66) && useVAD
-            if (hasNotTalkedRecently) {
-                yield()
-                withContext(Dispatchers.Main) {
-                    finish()
-                }
-                return
-            }
-
             // Run VAD
             if (useVAD && vad != null) {
                 var remainingSamples = nRead
                 var offset = 0
                 while (remainingSamples > 0) {
                     if (!vadSampleBuffer.hasRemaining()) {
-                        val isSpeech = vad.isSpeech(vadSampleBuffer.array())
+                        val frame = vadSampleBuffer.array()
+                        // The model alone misses a soft speaker, so a frame that carries
+                        // enough energy counts as speech too.
+                        val isSpeech = vad.isSpeech(frame) || frameRms(frame) >= SPEECH_RMS_THRESHOLD
                         vadSampleBuffer.clear()
                         vadSampleBuffer.rewind()
 
                         if (!isSpeech) {
-                            numConsecutiveNonSpeech++
                             numConsecutiveSpeech = 0
                         } else {
-                            numConsecutiveNonSpeech = 0
                             numConsecutiveSpeech++
+                        }
+
+                        // The start sound is not the speaker; a take that hears nothing at
+                        // all still ends, so a stuck microphone cannot keep it open.
+                        if (autoStop != null && samplesRecorded + offset >= START_SOUND_SAMPLES) {
+                            if (autoStop.onFrame(isSpeech)) {
+                                yield()
+                                withContext(Dispatchers.Main) {
+                                    finish()
+                                }
+                                return
+                            }
                         }
                     }
 
@@ -385,7 +406,6 @@ class AudioRecognizer(
             val startSoundPassed = (samplesRecorded > 9600) // 0.6s
             if (!startSoundPassed) {
                 numConsecutiveSpeech = 0
-                numConsecutiveNonSpeech = 0
             }
 
             val rms = sqrt(samples.sumOf { (it.toFloat() / Short.MAX_VALUE.toFloat()).pow(2).toDouble() } / samples.size).toFloat()
@@ -451,6 +471,16 @@ class AudioRecognizer(
             out[i] = samples[i].toFloat() / Short.MAX_VALUE.toFloat()
         }
         return out
+    }
+
+    /** RMS of one 30 ms frame, used where the VAD model is too strict for a soft speaker. */
+    private fun frameRms(frame: ShortArray): Float {
+        var sum = 0.0
+        for (sample in frame) {
+            val value = sample / Short.MAX_VALUE.toFloat()
+            sum += value * value
+        }
+        return sqrt(sum / frame.size).toFloat()
     }
 
     private fun createVad(): VadModel {

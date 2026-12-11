@@ -597,6 +597,10 @@
     <string name="voice_input_settings_long_form_subtitle">If disabled, voice input will auto-stop after 30 seconds.</string>
     <string name="voice_input_settings_autostop_vad">Auto-stop on silence</string>
     <string name="voice_input_settings_autostop_vad_subtitle">Automatically stop when silence is detected. You may need to manually stop regardless if there\'s too much background noise.</string>
+    <string name="voice_input_settings_autostop_duration">Stop after silence</string>
+    <string name="voice_input_settings_autostop_duration_subtitle">Ends the take after this much silence, once speech has been heard.</string>
+    <string name="voice_input_settings_auto_enter">Press Enter when dictation ends</string>
+    <string name="voice_input_settings_auto_enter_subtitle">Sends Enter after the transcript, so a chat message goes out without tapping send.</string>
     <string name="voice_input_settings_animate_bubble">Animations</string>
     <string name="voice_input_settings_animate_bubble_subtitle">Display a bubble that reacts to speech</string>
     <string name="voice_input_settings_change_models">Models</string>

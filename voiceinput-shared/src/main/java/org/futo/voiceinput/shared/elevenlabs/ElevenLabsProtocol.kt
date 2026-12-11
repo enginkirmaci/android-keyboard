@@ -40,6 +40,8 @@ object ElevenLabsProtocol {
     const val MESSAGE_INPUT_AUDIO_CHUNK = "input_audio_chunk"
     const val MESSAGE_PARTIAL = "partial_transcript"
     const val MESSAGE_COMMITTED = "committed_transcript"
+    /** Sent in place of [MESSAGE_COMMITTED] when the session asked for word timestamps. */
+    const val MESSAGE_COMMITTED_TIMESTAMPS = "committed_transcript_with_timestamps"
     const val MESSAGE_SESSION_STARTED = "session_started"
     const val MESSAGE_ERROR = "error"
     const val MESSAGE_AUTH_ERROR = "auth_error"
