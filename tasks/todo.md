@@ -40,18 +40,18 @@ Commands used below:
 
 ---
 
-### Task 2: Mic dictates into the field and the panel stays open
+### Task 2 ✅ (code done 2026-12-12; phone check at Checkpoint 1): Mic dictates into the field and the panel stays open
 
 **Description:** Extract the dictation logic from `VoiceInputActionWindow` into `DictationSession` (settings, backend choice, one `RecognizerView`, `textToType`, commit, `LastDictation`, close). The existing mic window uses it with unchanged behaviour. Give `RecognizerView` a read-only `phase` state and error text so the panel can follow loading, listening, processing and errors without rendering `Content()`. Add the pure `VoicePanelState` machine (Ready → Listening → Processing → Review, Error; word count; `undoEnabled`). The panel's mic starts a session on tap, finishes it on the next tap (or on silence auto-stop), shows the timer while listening and the word count in Review, and stays open for the next dictation.
 
 **Acceptance criteria:**
 - [ ] Tap mic → listening (timer shown) → tap again or silence → text appears in the field → panel shows Review with the word count; tapping the mic again starts a fresh dictation.
 - [ ] Missing mic permission, no model / no API key, and a backend error (e.g. network) each show a readable message on the panel and leave the mic in Ready.
-- [ ] `VoicePanelState` transitions are unit tested (cancel and each error back to Ready; an empty result doesn't count as text). With the setting off, the normal mic window behaves as before: closes after finishing, auto-Enter and Undo still work.
+- [x] `VoicePanelState` transitions are unit tested (cancel and each error back to Ready; an empty result doesn't count as text). With the setting off, the normal mic window behaves as before: closes after finishing, auto-Enter and Undo still work.
 
 **Verification:**
-- [ ] Tests pass: `./gradlew :voiceinput-shared:testDebugUnitTest`
-- [ ] Build succeeds: `./gradlew assembleUnstableDebug`
+- [x] Tests pass: `./gradlew :voiceinput-shared:testDebugUnitTest`
+- [x] Build succeeds: `./gradlew assembleUnstableDebug`
 - [ ] Manual check: three dictations in a row in one field with both whisper and ElevenLabs; no stuck mic indicator after closing the panel; revoke mic permission and clear the API key to see both errors
 
 **Dependencies:** Task 1

@@ -611,6 +611,26 @@
     <string name="voice_only_panel_undo">Undo</string>
     <string name="voice_only_panel_send">Send</string>
     <string name="voice_only_panel_start_dictation">Start dictation</string>
+    <string name="voice_only_panel_finish_dictation">Finish dictation</string>
+    <string name="voice_only_panel_hint_tap_to_speak">Tap to speak</string>
+    <string name="voice_only_panel_hint_starting">Starting…</string>
+    <string name="voice_only_panel_hint_tap_to_finish">Tap to finish</string>
+    <string name="voice_only_panel_hint_processing">Processing…</string>
+    <string name="voice_only_panel_hint_done">Done</string>
+    <plurals name="voice_only_panel_word_count">
+        <item quantity="one">%d word</item>
+        <item quantity="other">%d words</item>
+    </plurals>
+    <string name="voice_only_panel_error_permission">Microphone permission needed</string>
+    <string name="voice_only_panel_error_no_model">No voice model for %1$s</string>
+    <string name="voice_only_panel_error_model_load">Voice model failed to load</string>
+    <string name="voice_only_panel_error_no_key">No cloud API key set</string>
+    <string name="voice_only_panel_error_auth">Cloud API key was rejected</string>
+    <string name="voice_only_panel_error_billing">Cloud account has no credit</string>
+    <string name="voice_only_panel_error_network">Could not reach the cloud engine</string>
+    <string name="voice_only_panel_error_limit">Cloud limit reached, try again soon</string>
+    <string name="voice_only_panel_error_timeout">Cloud engine timed out</string>
+    <string name="voice_only_panel_error_generic">Dictation failed</string>
     <string name="voice_input_settings_animate_bubble">Animations</string>
     <string name="voice_input_settings_animate_bubble_subtitle">Display a bubble that reacts to speech</string>
     <string name="voice_input_settings_change_models">Models</string>

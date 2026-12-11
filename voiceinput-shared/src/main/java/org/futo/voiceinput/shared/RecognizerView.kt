@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,6 +102,38 @@ class RecognizerView(
     private val partialDecodingText = mutableStateOf("")
     private val backendErrorText = mutableStateOf("")
     private val currentViewState = mutableStateOf(CurrentView.LoadingCircle)
+
+    /** Where a dictation is, for callers that draw their own UI instead of [Content]. */
+    enum class Phase {
+        Loading, Listening, Processing, PermissionError, ModelError, BackendError
+    }
+
+    // LoadingCircle is shown both while starting and after recording; this tells them apart
+    private val isProcessing = mutableStateOf(false)
+    private val backendErrorState = mutableStateOf<BackendError?>(null)
+
+    val phase: State<Phase> = derivedStateOf {
+        when (currentViewState.value) {
+            CurrentView.LoadingCircle -> if (isProcessing.value) Phase.Processing else Phase.Loading
+            CurrentView.PartialDecodingResult, CurrentView.InnerRecognize -> Phase.Listening
+            CurrentView.PermissionError -> Phase.PermissionError
+            CurrentView.ModelError -> Phase.ModelError
+            CurrentView.BackendError -> Phase.BackendError
+        }
+    }
+
+    /** The backend failure behind [Phase.BackendError]; null before any failure. */
+    val backendError: State<BackendError?> = backendErrorState
+
+    /** The message [Content] shows for the current error phase; empty otherwise. */
+    val errorText: State<String> = derivedStateOf {
+        when (phase.value) {
+            Phase.PermissionError -> context.getString(R.string.grant_microphone_permission_to_use_voice_input)
+            Phase.ModelError -> context.getString(R.string.model_load_error)
+            Phase.BackendError -> backendErrorText.value
+            else -> ""
+        }
+    }
 
     private val currentDeviceState = mutableStateOf(MicrophoneDeviceState(
         bluetoothAvailable = false,
@@ -206,6 +240,7 @@ class RecognizerView(
                     BackendError.Unknown -> R.string.voice_input_error_generic
                 }
             )
+            backendErrorState.value = error
             currentViewState.value = CurrentView.BackendError
         }
 
@@ -244,6 +279,7 @@ class RecognizerView(
         }
 
         override fun loading() {
+            isProcessing.value = false
             loadingCircleText.value = context.getString(R.string.initializing)
             currentViewState.value = CurrentView.LoadingCircle
         }
@@ -277,6 +313,7 @@ class RecognizerView(
         }
 
         override fun processing() {
+            isProcessing.value = true
             loadingCircleText.value = context.getString(R.string.processing)
             currentViewState.value = CurrentView.LoadingCircle
         }
