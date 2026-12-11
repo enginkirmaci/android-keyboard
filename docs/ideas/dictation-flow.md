@@ -84,6 +84,22 @@ tuş da hiçbir şey yapmıyordu.
 - Otomatik Enter açıkken mesaj gittiği için kayıt tutulmaz: geri alınacak bir
   ekleme kalmaz.
 
+## 5. Cümle sonu noktalarını kaldırma
+
+Yeni ayar: **Ses girişi → Remove periods** (varsayılan kapalı).
+
+- Tanıyıcı her cümlenin sonuna nokta koyuyor; sohbet mesajında bu resmi duruyor.
+- ElevenLabs realtime uç noktasında noktalamayı kapatan bir parametre **yok**:
+  `no_verbatim` yalnız dolgu sözcükleri siler, `transcript_edit` ise deneysel bir
+  serbest metin talimatı. Bu yüzden metin klavye tarafında temizlenir ve Whisper
+  dahil her motorda çalışır; sokete yeni parametre gönderilmez.
+- Kural `SentencePeriods.strip` içinde: hemen ardından harf ya da rakam gelmeyen
+  nokta silinir. `3.14`, `example.com` ve `U.S.A.` içindeki ara noktalar kalır;
+  `...` tek nokta sayılır ve silinir. Virgül, soru işareti, ünlem dokunulmaz.
+- Kısmi metin ve son metin aynı yoldan (`textToType`) geçer: önizleme ile yazılan
+  metin aynıdır. Undo kaydı ve otomatik Enter de temizlenmiş metni kullanır.
+- Testler: `SentencePeriodsTest`.
+
 ## Ayar anahtarları
 
 | Anahtar | Varsayılan | Nerede |
@@ -91,6 +107,7 @@ tuş da hiçbir şey yapmıyordu.
 | `use_vad_autostop` | açık | Auto-stop on silence |
 | `silence_autostop_secs` | `"2.5"` | Stop after silence (0.5–10 s) |
 | `auto_enter_after_dictation` | kapalı | Press Enter when dictation ends |
+| `strip_sentence_periods` | kapalı | Remove periods |
 
 ## Bilinen sınırlar
 
@@ -102,3 +119,6 @@ tuş da hiçbir şey yapmıyordu.
   varsayılanı gibi) IME'nin yapabileceği bir şey yok; uygulamanın kendi
   "Enter ile gönder" ayarı açılmalı.
 - Undo yalnızca **son** diktatörü geri alır; ikinci basış normal `Ctrl+Z`'ye düşer.
+- Nokta kaldırma açıkken sıra bildiren nokta da gider: "3. sınıf" → "3 sınıf".
+- Önceki metin noktasız bittiği için aynı satıra yapılan bir sonraki dikte küçük
+  harfle başlar; `ModelOutputSanitizer` bunu cümle ortası sayar.

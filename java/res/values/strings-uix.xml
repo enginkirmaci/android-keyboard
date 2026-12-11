@@ -601,6 +601,8 @@
     <string name="voice_input_settings_autostop_duration_subtitle">Ends the take after this much silence, once speech has been heard.</string>
     <string name="voice_input_settings_auto_enter">Press Enter when dictation ends</string>
     <string name="voice_input_settings_auto_enter_subtitle">Sends Enter after the transcript, so a chat message goes out without tapping send.</string>
+    <string name="voice_input_settings_strip_periods">Remove periods</string>
+    <string name="voice_input_settings_strip_periods_subtitle">Types the transcript without the period at the end of each sentence. Decimals like 3.14 and addresses like example.com keep their dots.</string>
     <string name="voice_input_settings_animate_bubble">Animations</string>
     <string name="voice_input_settings_animate_bubble_subtitle">Display a bubble that reacts to speech</string>
     <string name="voice_input_settings_change_models">Models</string>

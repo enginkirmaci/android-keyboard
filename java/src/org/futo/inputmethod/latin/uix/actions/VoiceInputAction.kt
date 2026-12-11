@@ -40,6 +40,7 @@ import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
 import org.futo.inputmethod.latin.uix.SILENCE_AUTOSTOP_SECS
+import org.futo.inputmethod.latin.uix.STRIP_SENTENCE_PERIODS
 import org.futo.inputmethod.latin.uix.PersistentActionState
 import org.futo.inputmethod.latin.uix.ResourceHelper
 import org.futo.inputmethod.latin.uix.ELEVENLABS_API_KEY
@@ -74,6 +75,7 @@ import org.futo.voiceinput.shared.whisper.DecodingConfiguration
 import org.futo.voiceinput.shared.whisper.ModelManager
 import org.futo.voiceinput.shared.whisper.MultiModelRunConfiguration
 import org.futo.voiceinput.shared.speech.ElevenLabsBackend
+import org.futo.voiceinput.shared.speech.SentencePeriods
 import org.futo.voiceinput.shared.speech.SpeechBackend
 import org.futo.voiceinput.shared.elevenlabs.ElevenLabsProtocol
 import java.util.Locale
@@ -137,6 +139,7 @@ private class VoiceInputActionWindow(
     val context = manager.getContext()
 
     private var shouldPlaySounds: Boolean = false
+    private var stripSentencePeriods: Boolean = false
     private fun loadSettings(): RecognizerViewSettings {
         val enableSound = context.getSetting(ENABLE_SOUND)
         val verboseFeedback = false//context.getSetting(VERBOSE_PROGRESS)
@@ -160,6 +163,7 @@ private class VoiceInputActionWindow(
         }
 
         shouldPlaySounds = enableSound
+        stripSentencePeriods = context.getSetting(STRIP_SENTENCE_PERIODS)
 
         return RecognizerViewSettings(
             shouldShowInlinePartialResult = false,
@@ -284,11 +288,21 @@ private class VoiceInputActionWindow(
         }
     }
 
+    /**
+     * The text that is actually typed: the transcript, without sentence periods when
+     * the user asked for that, fitted to what surrounds the cursor. The partial and
+     * the final text go through the same steps so the preview matches the commit.
+     */
+    private fun textToType(result: String): String {
+        val transcript = if (stripSentencePeriods) SentencePeriods.strip(result) else result
+        return ModelOutputSanitizer.sanitize(transcript, inputTransaction.textContext)
+    }
+
     override fun finished(result: String) {
         wasFinished = true
 
         manager.getLifecycleScope().launch(Dispatchers.Main) {
-            val sanitized = ModelOutputSanitizer.sanitize(result, inputTransaction.textContext)
+            val sanitized = textToType(result)
             inputTransaction.commit(sanitized)
             LastDictation.remember(sanitized)
 
@@ -313,8 +327,7 @@ private class VoiceInputActionWindow(
 
     override fun partialResult(result: String) {
         manager.getLifecycleScope().launch(Dispatchers.Main) {
-            val sanitized = ModelOutputSanitizer.sanitize(result, inputTransaction.textContext)
-            inputTransaction.updatePartial(sanitized)
+            inputTransaction.updatePartial(textToType(result))
         }
     }
 

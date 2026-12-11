@@ -35,6 +35,7 @@ import org.futo.inputmethod.latin.uix.ELEVENLABS_SILENCE_SECS
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
 import org.futo.inputmethod.latin.uix.SYSTEM_VOICE_INPUT_PACKAGE
 import org.futo.inputmethod.latin.uix.SILENCE_AUTOSTOP_SECS
+import org.futo.inputmethod.latin.uix.STRIP_SENTENCE_PERIODS
 import org.futo.inputmethod.latin.uix.USE_PERSONAL_DICT
 import org.futo.inputmethod.latin.uix.USE_SYSTEM_VOICE_INPUT
 import org.futo.inputmethod.latin.uix.USE_VAD_AUTOSTOP
@@ -259,6 +260,12 @@ val VoiceInputMenu = UserSettingsMenu(
             title = R.string.voice_input_settings_auto_enter,
             subtitle = R.string.voice_input_settings_auto_enter_subtitle,
             setting = AUTO_ENTER_AFTER_DICTATION
+        ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
+
+        userSettingToggleDataStore(
+            title = R.string.voice_input_settings_strip_periods,
+            subtitle = R.string.voice_input_settings_strip_periods_subtitle,
+            setting = STRIP_SENTENCE_PERIODS
         ).copy(visibilityCheck = visibilityCheckNotSystemVoiceInput),
 
         userSettingToggleDataStore(

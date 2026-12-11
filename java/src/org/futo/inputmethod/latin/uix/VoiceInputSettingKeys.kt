@@ -65,6 +65,15 @@ val AUTO_ENTER_AFTER_DICTATION = SettingsKey(
     default = false
 )
 
+/**
+ * Type a dictation without its sentence-ending periods. Done on the keyboard side for
+ * every engine: no recognizer here offers a punctuation switch of its own.
+ */
+val STRIP_SENTENCE_PERIODS = SettingsKey(
+    key = booleanPreferencesKey("strip_sentence_periods"),
+    default = false
+)
+
 val ENGLISH_MODEL_INDEX = SettingsKey(
     key = intPreferencesKey("english_model_index"),
     default = 0
