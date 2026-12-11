@@ -58,4 +58,12 @@
          usually the fix is to re-download the model and re-import it. For example this may happen
          when the model is imported before the file is finished downloading -->
     <string name="model_load_error">Error loading model. It may be corrupted or incomplete. Try reverting it to default or downloading again.</string>
+
+    <string name="voice_input_error_no_key">No cloud API key. Tap to open voice input settings.</string>
+    <string name="voice_input_error_auth">The cloud engine rejected the API key. Tap to open voice input settings.</string>
+    <string name="voice_input_error_billing">The cloud transcription account has no balance or credits. Add funds, or switch the dictation engine to on-device.</string>
+    <string name="voice_input_error_network">Could not reach the cloud engine. Check the connection, or switch the dictation engine to on-device.</string>
+    <string name="voice_input_error_limit">The cloud engine rejected the request (quota or rate limit). Try again in a moment.</string>
+    <string name="voice_input_error_timeout">The cloud engine did not finish in time. Try again.</string>
+    <string name="voice_input_error_generic">Transcription failed. Tap to open voice input settings.</string>
 </resources>

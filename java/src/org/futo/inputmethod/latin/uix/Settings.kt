@@ -379,6 +379,35 @@ val SYSTEM_VOICE_INPUT_PACKAGE = SettingsKey(
     default = ""
 )
 
+/** Which engine the microphone key uses: the bundled whisper model or a cloud API. */
+const val VOICE_BACKEND_WHISPER = "whisper"
+const val VOICE_BACKEND_ELEVENLABS = "elevenlabs"
+/** Kept so an old stored value does not silently point at a removed engine. */
+const val VOICE_BACKEND_SONIOX = "soniox"
+
+val VOICE_BACKEND = SettingsKey(
+    key = stringPreferencesKey("voiceBackend"),
+    default = VOICE_BACKEND_WHISPER
+)
+
+/**
+ * Soniox API key. Stored in app-private DataStore, never logged.
+ * TODO(security): wrap with Android Keystore before this build is shared with anyone.
+ */
+val SONIOX_API_KEY = SettingsKey(
+    key = stringPreferencesKey("sonioxApiKey"),
+    default = ""
+)
+
+/**
+ * ElevenLabs API key. Stored in app-private DataStore, never logged.
+ * TODO(security): wrap with Android Keystore before this build is shared with anyone.
+ */
+val ELEVENLABS_API_KEY = SettingsKey(
+    key = stringPreferencesKey("elevenLabsApiKey"),
+    default = ""
+)
+
 val USE_TRANSFORMER_FINETUNING = SettingsKey(
     key = booleanPreferencesKey("useTransformerFinetuning2"),
     default = false

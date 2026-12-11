@@ -38,9 +38,12 @@ import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
 import org.futo.inputmethod.latin.uix.PersistentActionState
 import org.futo.inputmethod.latin.uix.ResourceHelper
+import org.futo.inputmethod.latin.uix.ELEVENLABS_API_KEY
 import org.futo.inputmethod.latin.uix.USE_PERSONAL_DICT
 import org.futo.inputmethod.latin.uix.USE_VAD_AUTOSTOP
 import org.futo.inputmethod.latin.uix.VERBOSE_PROGRESS
+import org.futo.inputmethod.latin.uix.VOICE_BACKEND
+import org.futo.inputmethod.latin.uix.VOICE_BACKEND_ELEVENLABS
 import org.futo.inputmethod.latin.uix.getSetting
 import org.futo.inputmethod.latin.uix.setSetting
 import org.futo.inputmethod.latin.uix.settings.SettingsActivity
@@ -60,6 +63,8 @@ import org.futo.voiceinput.shared.ui.MicrophoneDeviceState
 import org.futo.voiceinput.shared.whisper.DecodingConfiguration
 import org.futo.voiceinput.shared.whisper.ModelManager
 import org.futo.voiceinput.shared.whisper.MultiModelRunConfiguration
+import org.futo.voiceinput.shared.speech.ElevenLabsBackend
+import org.futo.voiceinput.shared.speech.SpeechBackend
 import java.util.Locale
 
 val SystemVoiceInputAction = Action(
@@ -115,7 +120,8 @@ class VoiceInputPersistentState(val manager: KeyboardManagerForAction) : Persist
 
 private class VoiceInputActionWindow(
     val manager: KeyboardManagerForAction, val state: VoiceInputPersistentState,
-    val model: ModelLoader, val locales: List<Locale>
+    val model: ModelLoader, val locales: List<Locale>,
+    val backend: SpeechBackend? = null
 ) : ActionWindow(), RecognizerViewListener {
     val context = manager.getContext()
 
@@ -178,7 +184,8 @@ private class VoiceInputActionWindow(
                 listener = this@VoiceInputActionWindow,
                 settings = settings,
                 lifecycleScope = manager.getLifecycleScope(),
-                modelManager = state.modelManager
+                modelManager = state.modelManager,
+                backend = backend
             )
         } catch(e: ModelDoesNotExistException) {
             modelException.value = e
@@ -288,6 +295,10 @@ private class VoiceInputActionWindow(
     override fun openSettings() {
         SettingsActivity.openToNavDest(context, "languages")
     }
+
+    override fun openVoiceSettings() {
+        SettingsActivity.openToNavDest(context, "voiceInput")
+    }
 }
 
 private class VoiceInputNoModelWindow(val locale: Locale) : ActionWindow() {
@@ -309,15 +320,34 @@ val VoiceInputAction = Action(icon = R.drawable.mic_fill,
     persistentState = { VoiceInputPersistentState(it) },
     windowImpl = { manager, persistentState ->
         val locales = manager.getActiveLocales()
+        val context = manager.getContext()
 
-        val model = ResourceHelper.tryFindingVoiceInputModelForLocale(manager.getContext(), locales.firstOrNull() ?: Locale.ROOT)
+        val useCloudEngine = context.getSetting(VOICE_BACKEND) == VOICE_BACKEND_ELEVENLABS
+
+        // With a cloud engine selected no local model may be required. The whisper wiring still
+        // needs a non-null ModelLoader, so a built-in placeholder is passed; it is never
+        // loaded because AudioRecognizer only builds WhisperBackend when backend == null.
+        val model = if (useCloudEngine) {
+            ResourceHelper.BuiltInVoiceInputFallbacks["en"]!!
+        } else {
+            ResourceHelper.tryFindingVoiceInputModelForLocale(context, locales.firstOrNull() ?: Locale.ROOT)
+        }
 
         if(model == null) {
             VoiceInputNoModelWindow(locales.firstOrNull() ?: Locale.ROOT)
         } else {
+            val backend = if (useCloudEngine) {
+                ElevenLabsBackend(
+                    apiKey = context.getSetting(ELEVENLABS_API_KEY),
+                    scope = manager.getLifecycleScope()
+                )
+            } else {
+                null
+            }
+
             VoiceInputActionWindow(
                 manager = manager, state = persistentState as VoiceInputPersistentState,
-                locales = locales, model = model
+                locales = locales, model = model, backend = backend
             )
         }
     }

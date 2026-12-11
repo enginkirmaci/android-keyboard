@@ -2,6 +2,8 @@ plugins {
     id 'com.android.library' version '8.10.1'
     id 'org.jetbrains.kotlin.android' version '2.1.0'
     id 'org.jetbrains.kotlin.plugin.compose' version '2.1.0'
+    // Version comes from the root build's classpath (build.gradle:6).
+    id 'org.jetbrains.kotlin.plugin.serialization'
 }
 
 final def translationsWithoutEngValues = { final String path ->
@@ -130,4 +132,9 @@ dependencies {
     implementation(name:'vad-release', ext:'aar')
 
     implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.1'
+
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.1'
 }

@@ -22,6 +22,8 @@ import org.futo.voiceinput.shared.types.AudioRecognizerListener
 import org.futo.voiceinput.shared.types.InferenceState
 import org.futo.voiceinput.shared.types.Language
 import org.futo.voiceinput.shared.types.MagnitudeState
+import org.futo.voiceinput.shared.speech.SpeechBackend
+import org.futo.voiceinput.shared.speech.BackendError
 import org.futo.voiceinput.shared.ui.InnerRecognize
 import org.futo.voiceinput.shared.ui.MicrophoneDeviceState
 import org.futo.voiceinput.shared.ui.PartialDecodingResult
@@ -62,6 +64,8 @@ private val DefaultAnnotations = hashMapOf(
 interface RecognizerViewListener {
     fun cancelled()
 
+    fun failed(error: BackendError) {}
+
     fun recordingStarted(device: MicrophoneDeviceState)
 
     fun finished(result: String)
@@ -72,6 +76,9 @@ interface RecognizerViewListener {
     fun requestPermission(onGranted: () -> Unit, onRejected: () -> Unit): Boolean
 
     fun openSettings()
+
+    /** Where "fix this" should lead for backend errors; defaults to [openSettings]. */
+    fun openVoiceSettings() { openSettings() }
 }
 
 class RecognizerView(
@@ -79,17 +86,19 @@ class RecognizerView(
     private val listener: RecognizerViewListener,
     private val settings: RecognizerViewSettings,
     lifecycleScope: LifecycleCoroutineScope,
-    modelManager: ModelManager
+    modelManager: ModelManager,
+    backend: SpeechBackend? = null
 ) {
     private val magnitudeState = mutableFloatStateOf(0.0f)
     private val statusState = mutableStateOf(MagnitudeState.NOT_TALKED_YET)
 
     enum class CurrentView {
-        LoadingCircle, PartialDecodingResult, InnerRecognize, PermissionError, ModelError
+        LoadingCircle, PartialDecodingResult, InnerRecognize, PermissionError, ModelError, BackendError
     }
 
     private val loadingCircleText = mutableStateOf("")
     private val partialDecodingText = mutableStateOf("")
+    private val backendErrorText = mutableStateOf("")
     private val currentViewState = mutableStateOf(CurrentView.LoadingCircle)
 
     private val currentDeviceState = mutableStateOf(MicrophoneDeviceState(
@@ -148,6 +157,26 @@ class RecognizerView(
                             .padding(8.dp), textAlign = TextAlign.Center)
                 }
             }
+
+            CurrentView.BackendError -> {
+                Box(modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        enabled = true,
+                        onClickLabel = null,
+                        onClick = { listener.openVoiceSettings() },
+                        role = null,
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() })) {
+                    Text(
+                        backendErrorText.value,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(16.dp),
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
         }
     }
 
@@ -162,6 +191,22 @@ class RecognizerView(
     private val audioRecognizerListener = object : AudioRecognizerListener {
         override fun cancelled() {
             listener.cancelled()
+        }
+
+        override fun failed(error: BackendError) {
+            backendErrorText.value = context.getString(
+                when (error) {
+                    BackendError.NoKey -> R.string.voice_input_error_no_key
+                    BackendError.Auth -> R.string.voice_input_error_auth
+                    BackendError.Billing -> R.string.voice_input_error_billing
+                    BackendError.Network -> R.string.voice_input_error_network
+                    BackendError.Limit -> R.string.voice_input_error_limit
+                    BackendError.Timeout -> R.string.voice_input_error_timeout
+                    BackendError.ModelMissing -> R.string.model_load_error
+                    BackendError.Unknown -> R.string.voice_input_error_generic
+                }
+            )
+            currentViewState.value = CurrentView.BackendError
         }
 
         override fun finished(result: String) {
@@ -246,7 +291,8 @@ class RecognizerView(
             modelRunConfiguration = settings.modelRunConfiguration,
             decodingConfiguration = settings.decodingConfiguration,
             recordingConfiguration = settings.recordingConfiguration
-        )
+        ),
+        backend = backend
     )
 
     fun reset() {

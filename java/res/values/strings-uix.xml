@@ -712,4 +712,10 @@ Default is %1$s</string>
     <string name="personal_dictionary_delete_additional_file">Delete extra dictionary file?</string>
     <!-- %1$s will be replaced with the custom dictionary name -->
     <string name="personal_dictionary_delete_additional_file_text">%1$s will be deleted</string>
+    <string name="voice_input_settings_engine">Dictation engine</string>
+    <string name="voice_input_settings_engine_offline">On-device (offline)</string>
+    <string name="voice_input_settings_engine_elevenlabs">ElevenLabs (cloud)</string>
+    <string name="voice_input_settings_engine_cloud_warning">Audio is sent to ElevenLabs for transcription. Everything else in the keyboard stays offline.</string>
+    <string name="voice_input_settings_elevenlabs_key">ElevenLabs API key</string>
+    <string name="voice_input_settings_elevenlabs_key_placeholder">Paste your API key</string>
 </resources>

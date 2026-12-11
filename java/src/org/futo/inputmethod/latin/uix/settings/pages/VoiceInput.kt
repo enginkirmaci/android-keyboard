@@ -13,12 +13,17 @@ import org.futo.inputmethod.latin.uix.AUDIO_FOCUS
 import org.futo.inputmethod.latin.uix.CAN_EXPAND_SPACE
 import org.futo.inputmethod.latin.uix.DISALLOW_SYMBOLS
 import org.futo.inputmethod.latin.uix.ENABLE_SOUND
+import org.futo.inputmethod.latin.uix.ELEVENLABS_API_KEY
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
 import org.futo.inputmethod.latin.uix.SYSTEM_VOICE_INPUT_PACKAGE
 import org.futo.inputmethod.latin.uix.USE_PERSONAL_DICT
 import org.futo.inputmethod.latin.uix.USE_SYSTEM_VOICE_INPUT
 import org.futo.inputmethod.latin.uix.USE_VAD_AUTOSTOP
+import org.futo.inputmethod.latin.uix.VOICE_BACKEND
+import org.futo.inputmethod.latin.uix.VOICE_BACKEND_ELEVENLABS
+import org.futo.inputmethod.latin.uix.VOICE_BACKEND_WHISPER
 import org.futo.inputmethod.latin.uix.settings.DropDownPickerSettingItem
+import org.futo.inputmethod.latin.uix.settings.SettingTextField
 import org.futo.inputmethod.latin.uix.settings.NavigationItemStyle
 import org.futo.inputmethod.latin.uix.settings.Tip
 import org.futo.inputmethod.latin.uix.settings.UserSetting
@@ -113,6 +118,40 @@ val VoiceInputMenu = UserSettingsMenu(
                 if(!privacyWhitelist.contains(externalPkg.value))
                     Tip(stringResource(R.string.voice_input_settings_backend_system_external_warning,
                         currOption?.name ?: externalPkg.value))
+            }
+        },
+
+        UserSetting(
+            name = R.string.voice_input_settings_engine,
+            searchTagList = listOf(
+                R.string.voice_input_settings_engine_offline,
+                R.string.voice_input_settings_engine_elevenlabs
+            )
+        ) {
+            val engine = useDataStore(VOICE_BACKEND)
+            val res = LocalResources.current
+            val engineOptions = listOf(VOICE_BACKEND_WHISPER, VOICE_BACKEND_ELEVENLABS)
+
+            DropDownPickerSettingItem(
+                label = stringResource(R.string.voice_input_settings_engine),
+                options = engineOptions,
+                selection = engine.value,
+                onSet = { engine.setValue(it) },
+                getDisplayName = {
+                    res.getString(
+                        if (it == VOICE_BACKEND_ELEVENLABS) R.string.voice_input_settings_engine_elevenlabs
+                        else R.string.voice_input_settings_engine_offline
+                    )
+                }
+            )
+
+            if (engine.value == VOICE_BACKEND_ELEVENLABS) {
+                Tip(stringResource(R.string.voice_input_settings_engine_cloud_warning))
+                SettingTextField(
+                    title = stringResource(R.string.voice_input_settings_elevenlabs_key),
+                    placeholder = stringResource(R.string.voice_input_settings_elevenlabs_key_placeholder),
+                    field = ELEVENLABS_API_KEY
+                )
             }
         },
 
