@@ -291,11 +291,15 @@ private class VoiceInputActionWindow(
             val sanitized = ModelOutputSanitizer.sanitize(result, inputTransaction.textContext)
             inputTransaction.commit(sanitized)
 
-            // A chat message usually wants the send key right after the transcript. The
-            // setting keeps this off for editors where Enter would only add a line.
+            // A chat message usually wants the send key right after the transcript. Apps
+            // that declare a send/go/search action want performEditorAction; a raw Enter
+            // key event only added a blank line in those editors. Editors without an
+            // action still get the key event, which some apps map to send themselves.
             if (sanitized.isNotBlank() && context.getSetting(AUTO_ENTER_AFTER_DICTATION)) {
                 delay(100)
-                manager.sendKeyEvent(KeyEvent.KEYCODE_ENTER, 0)
+                if (!inputTransaction.sendEditorAction()) {
+                    manager.sendKeyEvent(KeyEvent.KEYCODE_ENTER, 0)
+                }
             }
 
             manager.announce(result)

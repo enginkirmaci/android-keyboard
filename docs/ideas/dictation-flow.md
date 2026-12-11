@@ -33,8 +33,12 @@ Yeni davranış `SilenceAutoStop` sınıfında (Android bağımsız, birim testl
 
 Yeni ayar: **Ses girişi → Press Enter when dictation ends** (varsayılan kapalı).
 
-- Metin commit edildikten sonra, 100 ms gecikmeyle `KEYCODE_ENTER` gönderilir
-  (`manager.sendKeyEvent`). Gecikme, uygulamanın metni işlemesine fırsat verir.
+- Metin commit edildikten sonra 100 ms beklenir (uygulama metni işlesin diye), sonra
+  uygulamanın `imeOptions` ile bildirdiği eylem çalıştırılır:
+  `performEditorAction(SEND/GO/SEARCH/DONE)`. Klavyenin kendi aksiyon tuşu da bunu
+  yapar; ham Enter olayı ise bazı uygulamalarda sadece boş satır açıyordu.
+- Uygulama hiçbir eylem bildirmemişse ham `KEYCODE_ENTER` olayı gönderilir; "Enter
+  ile gönder" davranışını kendi yakalayan uygulamalar bunu gönder olarak işler.
 - Yalnızca metin boş değilse gönderilir; iptal edilen ya da boş kalan dikte
   Enter göndermez.
 - Sohbet uygulamalarında mesajı gönderir; çok satırlı editörlerde satır atlar,
@@ -80,5 +84,6 @@ Düzeltme:
   da çalışmaz.
 - Çok gürültülü ortamda sürekli konuşma sayılan kareler sayacı sıfırlar; bu
   durumda elle durdurmak gerekir (ayar açıklamasında da yazıyor).
-- Enter, sohbet uygulamasının kendi "gönder" davranışına bağlıdır; bazı
-  uygulamalar Enter'ı yeni satır olarak işler.
+- Eylem bildirmeyen ve Enter'ı yeni satır sayan uygulamalarda (WhatsApp'ın
+  varsayılanı gibi) IME'nin yapabileceği bir şey yok; uygulamanın kendi
+  "Enter ile gönder" ayarı açılmalı.

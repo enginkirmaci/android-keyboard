@@ -13,6 +13,7 @@ import org.futo.inputmethod.latin.common.InputPointers
 import org.futo.inputmethod.latin.uix.ActionInputTransaction
 import org.futo.inputmethod.latin.uix.getSetting
 import org.futo.inputmethod.latin.uix.utils.TextContext
+import org.futo.inputmethod.latin.utils.InputTypeUtils
 import org.futo.inputmethod.v2keyboard.KeyboardLayoutSetV2
 
 class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInputTransaction {
@@ -100,6 +101,20 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
         )
         helper.endInputTransaction(this)
         (ic as? InputConnectionInternalComposingWrapper)?.send()
+    }
+
+    override fun sendEditorAction(): Boolean {
+        val editorInfo = helper.getCurrentEditorInfo() ?: return false
+        val connection = ic ?: return false
+        val actionId = InputTypeUtils.getImeOptionsActionIdFromEditorInfo(editorInfo)
+
+        return when {
+            actionId == InputTypeUtils.IME_ACTION_CUSTOM_LABEL ->
+                connection.performEditorAction(editorInfo.actionId)
+            actionId != EditorInfo.IME_ACTION_NONE ->
+                connection.performEditorAction(actionId)
+            else -> false
+        }
     }
 
     override fun cancel() {

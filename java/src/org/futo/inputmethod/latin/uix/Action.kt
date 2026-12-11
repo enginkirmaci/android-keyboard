@@ -39,6 +39,14 @@ interface ActionInputTransaction {
     val textContext: TextContext
     fun updatePartial(text: String)
     fun commit(text: String)
+
+    /**
+     * Runs the editor's own action key (send, go, search, done) when the app declares
+     * one, so an automatic Enter behaves like the keyboard's action key instead of
+     * typing a newline. Returns false when the editor declares no action.
+     */
+    fun sendEditorAction(): Boolean
+
     fun cancel()
 }
 
