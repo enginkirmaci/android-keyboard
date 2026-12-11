@@ -57,13 +57,13 @@ Full task bodies (acceptance criteria, verification, files) are in `tasks/todo.m
 
 ### Phase 1: Tracer bullet — the panel replaces the keyboard and dictates
 - [x] Task 1: Setting opens the panel instead of the letter keys; Keyboard key returns to QWERTY
-- [x] Task 2: Mic dictates into the field and the panel stays open (DictationSession + VoicePanelState) — phone check at Checkpoint 1
+- [x] Task 2: Mic dictates into the field and the panel stays open (DictationSession + VoicePanelState)
 
-### Checkpoint 1
-- [ ] Unit tests pass, `assembleUnstableDebug` builds
-- [ ] On a device: field focus → panel; tap mic, speak, text lands; tap again for a second dictation; Keyboard key → QWERTY
-- [ ] Normal mic window (setting off) behaves exactly as before, auto-Enter included
-- [ ] Human review before Phase 2
+### Checkpoint 1 ✅ passed on a phone
+- [x] Unit tests pass, `assembleUnstableDebug` builds
+- [x] On a device: field focus → panel; tap mic, speak, text lands; tap again for a second dictation; Keyboard key → QWERTY
+- [x] Normal mic window (setting off) behaves exactly as before, auto-Enter included
+- [x] Human review before Phase 2
 
 ### Phase 2: The four corner actions
 - [ ] Task 3: Send key sends the confirmed text

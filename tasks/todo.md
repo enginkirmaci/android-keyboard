@@ -40,7 +40,7 @@ Commands used below:
 
 ---
 
-### Task 2 ✅ (code done 2026-12-12; phone check at Checkpoint 1): Mic dictates into the field and the panel stays open
+### Task 2 ✅ (done 2026-12-12, checked on a phone): Mic dictates into the field and the panel stays open
 
 **Description:** Extract the dictation logic from `VoiceInputActionWindow` into `DictationSession` (settings, backend choice, one `RecognizerView`, `textToType`, commit, `LastDictation`, close). The existing mic window uses it with unchanged behaviour. Give `RecognizerView` a read-only `phase` state and error text so the panel can follow loading, listening, processing and errors without rendering `Content()`. Add the pure `VoicePanelState` machine (Ready → Listening → Processing → Review, Error; word count; `undoEnabled`). The panel's mic starts a session on tap, finishes it on the next tap (or on silence auto-stop), shows the timer while listening and the word count in Review, and stays open for the next dictation.
 
@@ -52,7 +52,7 @@ Commands used below:
 **Verification:**
 - [x] Tests pass: `./gradlew :voiceinput-shared:testDebugUnitTest`
 - [x] Build succeeds: `./gradlew assembleUnstableDebug`
-- [ ] Manual check: three dictations in a row in one field with both whisper and ElevenLabs; no stuck mic indicator after closing the panel; revoke mic permission and clear the API key to see both errors
+- [x] Manual check: three dictations in a row in one field with both whisper and ElevenLabs; no stuck mic indicator after closing the panel; revoke mic permission and clear the API key to see both errors
 
 **Dependencies:** Task 1
 
@@ -67,11 +67,11 @@ Commands used below:
 
 ---
 
-## Checkpoint 1: After Tasks 1–2
-- [ ] Unit tests pass, build is clean
-- [ ] Panel opens on field focus, dictates repeatedly, Keyboard key returns to QWERTY
-- [ ] Setting off: the normal mic flow is unchanged (auto-Enter on and off, Undo after a dictation)
-- [ ] Review with human before proceeding
+## Checkpoint 1: After Tasks 1–2 ✅ (passed on a phone, 2026-12-12)
+- [x] Unit tests pass, build is clean
+- [x] Panel opens on field focus, dictates repeatedly, Keyboard key returns to QWERTY
+- [x] Setting off: the normal mic flow is unchanged (auto-Enter on and off, Undo after a dictation)
+- [x] Review with human before proceeding
 
 ---
 
