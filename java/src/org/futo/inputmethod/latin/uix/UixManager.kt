@@ -828,6 +828,11 @@ class UixManager(private val latinIME: LatinIME) {
         }
 
         val showingAboveKeyboard = !mainKeyboardHidden.value
+
+        // Same rule as MainKeyboardViewWithActionBar: whether the letter keys have an action bar
+        // above them. A window without a title bar takes that bar's place, and only then.
+        val actionBarShownOverKeys = useDataStore(ActionBarDisplayedSetting).value ||
+                (!inlineStuffHiddenByTyping.value && inlineSuggestions.value.isNotEmpty())
         Column {
             Column(
                 Modifier.background(
@@ -864,8 +869,9 @@ class UixManager(private val latinIME: LatinIME) {
                                 }
                                 .toFloat() / heightDiv.toFloat()).toDp() +
                                     (if (actionsExpanded) ActionBarHeight else 0.dp) +
-                                    // Without the title bar, the window takes the bar's height too
-                                    (if (mainKeyboardHidden.value && !windowImpl.showWindowBar) ActionBarHeight else 0.dp))
+                                    // Without the title bar, the window takes the action bar's
+                                    // height too, so it is as tall as the letter keys + their bar
+                                    (if (mainKeyboardHidden.value && !windowImpl.showWindowBar && actionBarShownOverKeys) ActionBarHeight else 0.dp))
                         })
                         .safeKeyboardPadding()
                 ) {
@@ -1656,18 +1662,29 @@ class UixManager(private val latinIME: LatinIME) {
         }else if(BugViewerState.isBugViewerPendingOpen) {
             BugViewerState.clearPendingOpen()
             onActionActivated(BugViewerAction)
-        }else if(shouldOpenVoiceOnlyPanel(editorInfo)) {
-            onActionActivated(VoiceOnlyPanelAction)
-            // Only count it as offered if it did open, so a restart of the field retries
-            voiceOnlyPanelOfferedForInput = currWindowAction.value == VoiceOnlyPanelAction
         }
 
         quickClipState.value = QuickClip.getCurrentState(latinIME)
         floatingPreeditEditing.value = false
     }
 
-    // Set once the voice-only panel was opened for the current field, so an app restarting input
-    // on the same field doesn't reopen it after the user switched to the letter keys.
+    /**
+     * Called each time the keyboard is shown (LatinIME.onStartInputView). The voice-only panel
+     * opens here rather than in [inputStarted]: hiding the keyboard and tapping the same field
+     * again shows the keyboard without starting input anew, and the panel must come back then.
+     */
+    fun inputViewStarted(editorInfo: EditorInfo?) {
+        if(currWindowAction.value != null) return
+        if(!shouldOpenVoiceOnlyPanel(editorInfo)) return
+
+        onActionActivated(VoiceOnlyPanelAction)
+        // Only count it as offered if it did open, so the next showing retries
+        voiceOnlyPanelOfferedForInput = currWindowAction.value == VoiceOnlyPanelAction
+    }
+
+    // Set once the voice-only panel was opened while the keyboard is up, so an app restarting
+    // input on the same field doesn't reopen it after the user switched to the letter keys.
+    // Hiding the keyboard (onInputFinishing) clears it.
     private var voiceOnlyPanelOfferedForInput = false
 
     private fun shouldOpenVoiceOnlyPanel(editorInfo: EditorInfo?): Boolean {
