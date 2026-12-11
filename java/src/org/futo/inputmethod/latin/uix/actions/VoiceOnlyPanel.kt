@@ -52,11 +52,15 @@ import org.futo.inputmethod.latin.uix.ActionWindow
 import org.futo.inputmethod.latin.uix.CloseResult
 import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
 import org.futo.inputmethod.latin.uix.LocalKeyboardScheme
+import org.futo.inputmethod.latin.uix.PersistentActionState
 import org.futo.voiceinput.shared.speech.BackendError
+import org.futo.voiceinput.shared.speech.UndoSpan
 import org.futo.voiceinput.shared.speech.VoicePanelEffect
 import org.futo.voiceinput.shared.speech.VoicePanelEvent
 import org.futo.voiceinput.shared.speech.VoicePanelPhase
 import org.futo.voiceinput.shared.speech.VoicePanelState
+import org.futo.voiceinput.shared.speech.undoEnabled
+import org.futo.voiceinput.shared.speech.undoSpan
 
 private val CornerInset = 16.dp
 private val CornerKeySize = 56.dp
@@ -84,12 +88,16 @@ private const val SendSettleMs = 250L
  * returns to the letter keys. Send runs the app's editor action (or Enter) and is enabled while
  * the field has text and no dictation runs. Emoji opens the emoji window; leaving it by the
  * user's own action reopens this panel (UixManager.closeActionWindow), as a new window in Ready.
- * Undo is drawn only for now.
+ * Undo removes everything entered since the anchor in [VoiceOnlyPanelPersistentState] in one
+ * step (see [undoSpan]).
  */
 class VoiceOnlyPanelWindow(
     private val manager: KeyboardManagerForAction,
-    private val voiceState: VoiceInputPersistentState
+    private val persistent: VoiceOnlyPanelPersistentState
 ) : ActionWindow() {
+    private val voiceState: VoiceInputPersistentState
+        get() = persistent.voice
+
     override val onlyShowAboveKeyboard: Boolean
         get() = false
 
@@ -107,6 +115,14 @@ class VoiceOnlyPanelWindow(
     // letter keys, emoji or a dictation all enable Send
     private val fieldHasText = mutableStateOf(false)
     private var fieldCheckJob: Job? = null
+
+    // What Undo can do, read with the field (Send's moments); combined with the phase when drawn
+    private val undoField = mutableStateOf(UndoField())
+
+    init {
+        // Built synchronously by UixManager, so the keep request from the emoji return is current
+        persistent.onPanelOpening { manager.cursorPosition()?.start }
+    }
 
     // The running dictation, if any. Events from a session that is no longer current are dropped.
     private var session: DictationSession? = null
@@ -141,6 +157,15 @@ class VoiceOnlyPanelWindow(
         fieldCheckJob?.cancel()
         fieldCheckJob = null
         fieldHasText.value = manager.fieldHasText()
+
+        val cursor = manager.cursorPosition()?.start
+        // After a Send: the field has settled now (or the wait was cut short by another check)
+        if (persistent.anchorPending) persistent.setAnchor(cursor)
+        undoField.value = UndoField(
+            anchor = persistent.undoAnchor,
+            cursor = cursor,
+            lastDictationKnown = LastDictation.peek() != null
+        )
     }
 
     /** The Send key: the app's editor action, or Enter when the app declares none. */
@@ -156,13 +181,48 @@ class VoiceOnlyPanelWindow(
         dispatch(VoicePanelEvent.Sent)
 
         // An immediate read can still see the sent text; disable until the app has caught up,
-        // which also stops a double tap from sending twice
+        // which also stops a double tap from sending twice. The old Undo anchor never survives a
+        // Send: the new one is the cursor once the field has settled.
         fieldHasText.value = false
+        persistent.anchorAfterSend()
+        undoField.value = UndoField()
         fieldCheckJob?.cancel()
         fieldCheckJob = manager.getLifecycleScope().launch(Dispatchers.Main) {
             delay(SendSettleMs)
             fieldCheckJob = null
-            fieldHasText.value = manager.fieldHasText()
+            checkField()
+        }
+    }
+
+    /** The Undo key: everything entered since the anchor goes in one step. */
+    private fun undo() {
+        if (panelState.value.isDictating) return
+
+        // Read again: the user may have moved the cursor in the app since the last check
+        val cursor = manager.cursorPosition()
+        val span = undoSpan(
+            anchor = persistent.undoAnchor,
+            cursor = cursor?.start,
+            hasSelection = cursor?.hasSelection == true
+        )
+        when (span) {
+            is UndoSpan.Delete -> manager.deleteBeforeCursor(span.count)
+            UndoSpan.CtrlZ -> manager.sendKeyEvent(KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON)
+            UndoSpan.LastDictationOnly -> undoLastDictationOrCtrlZ(manager)
+            UndoSpan.Empty -> {}
+        }
+
+        LastDictation.forget()
+        dispatch(VoicePanelEvent.Undone)
+        checkField()
+
+        // Ctrl+Z reaches the app as a key event, after this read; look again once it has run
+        if (span == UndoSpan.CtrlZ || span == UndoSpan.LastDictationOnly) {
+            fieldCheckJob = manager.getLifecycleScope().launch(Dispatchers.Main) {
+                delay(SendSettleMs)
+                fieldCheckJob = null
+                checkField()
+            }
         }
     }
 
@@ -283,6 +343,13 @@ class VoiceOnlyPanelWindow(
 
         LaunchedEffect(Unit) { checkField() }
         val sendEnabled = panelState.value.sendEnabled(fieldHasText.value)
+        val undoState = undoField.value
+        val undoKeyEnabled = undoEnabled(
+            anchor = undoState.anchor,
+            cursor = undoState.cursor,
+            isDictating = dictating,
+            lastDictationKnown = undoState.lastDictationKnown
+        )
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // Sized from the panel height so the mic still fits between the corner keys on a
@@ -342,7 +409,8 @@ class VoiceOnlyPanelWindow(
             CornerKey(
                 icon = R.drawable.undo,
                 description = stringResource(R.string.voice_only_panel_undo),
-                onClick = { },
+                onClick = { undo() },
+                enabled = undoKeyEnabled,
                 modifier = Modifier.align(Alignment.BottomStart)
             )
 
@@ -364,6 +432,13 @@ class VoiceOnlyPanelWindow(
         return CloseResult.Default
     }
 }
+
+/** The field as Undo sees it: the anchor and the cursor (selection start), UTF-16 indices. */
+private data class UndoField(
+    val anchor: Int? = null,
+    val cursor: Int? = null,
+    val lastDictationKnown: Boolean = false
+)
 
 /** Above the mic: the timer while listening, the word count in Review, the error message. */
 @Composable
@@ -541,13 +616,71 @@ private fun RoundKey(
     }
 }
 
+/**
+ * The panel's state that outlives its windows: the voice input resources, and the Undo anchor.
+ * The panel window is rebuilt each time it opens (also when it comes back from the emoji window),
+ * so the anchor is kept here.
+ *
+ * The anchor is the cursor (selection start, UTF-16 index) where Undo stops. Each new panel window
+ * sets it ([onPanelOpening]), except when UixManager reopens the panel from the emoji window
+ * ([keepAnchorOnNextOpen]). Send replaces it once the field has settled ([anchorAfterSend]).
+ * UixManager forgets it when input finishes ([forgetAnchor]). Null when the field gives no cursor.
+ */
+class VoiceOnlyPanelPersistentState(manager: KeyboardManagerForAction) : PersistentActionState {
+    val voice = VoiceInputPersistentState(manager)
+
+    var undoAnchor: Int? = null
+        private set
+
+    /** A Send dropped the anchor; the next field check sets the new one. */
+    var anchorPending: Boolean = false
+        private set
+
+    private var keepAnchor = false
+
+    /** The next panel window comes back from the emoji window and keeps the anchor. */
+    fun keepAnchorOnNextOpen() {
+        keepAnchor = true
+    }
+
+    /** Called by each new panel window as it is built. */
+    fun onPanelOpening(readCursor: () -> Int?) {
+        val keep = keepAnchor
+        keepAnchor = false
+        // A Send whose settle read was cut short by the emoji window left nothing to keep
+        if (!keep || anchorPending) setAnchor(readCursor())
+    }
+
+    fun setAnchor(cursor: Int?) {
+        undoAnchor = cursor
+        anchorPending = false
+    }
+
+    fun anchorAfterSend() {
+        undoAnchor = null
+        anchorPending = true
+    }
+
+    fun forgetAnchor() {
+        undoAnchor = null
+        anchorPending = false
+        keepAnchor = false
+    }
+
+    override suspend fun cleanUp() = voice.cleanUp()
+
+    override fun close() = voice.close()
+
+    override suspend fun onDeviceUnlocked() = voice.onDeviceUnlocked()
+}
+
 val VoiceOnlyPanelAction = Action(
     icon = R.drawable.mic_fill,
     name = R.string.action_voice_only_panel_title,
     simplePressImpl = null,
-    persistentState = { VoiceInputPersistentState(it) },
+    persistentState = { VoiceOnlyPanelPersistentState(it) },
     windowImpl = { manager, persistentState ->
-        VoiceOnlyPanelWindow(manager, persistentState as VoiceInputPersistentState)
+        VoiceOnlyPanelWindow(manager, persistentState as VoiceOnlyPanelPersistentState)
     },
     shownInEditor = false
 )

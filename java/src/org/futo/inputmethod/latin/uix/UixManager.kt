@@ -15,6 +15,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputConnection
 import android.widget.Toast
@@ -131,6 +132,7 @@ import org.futo.inputmethod.latin.uix.actions.EmojiAction
 import org.futo.inputmethod.latin.uix.actions.KeyboardModeAction
 import org.futo.inputmethod.latin.uix.actions.PersistentEmojiState
 import org.futo.inputmethod.latin.uix.actions.VoiceOnlyPanelAction
+import org.futo.inputmethod.latin.uix.actions.VoiceOnlyPanelPersistentState
 import org.futo.inputmethod.latin.uix.actions.keyCode
 import org.futo.inputmethod.latin.uix.actions.keyCodeAlt
 import org.futo.inputmethod.latin.uix.resizing.KeyboardResizers
@@ -407,6 +409,33 @@ class UixActionKeyboardManager(val uixManager: UixManager, val latinIME: LatinIM
                 !connection.getTextAfterCursor(1, 0).isNullOrEmpty() ||
                 // Select-all leaves nothing on either side of the selection
                 !connection.getSelectedText(0).isNullOrEmpty()
+    }
+
+    override fun cursorPosition(): CursorInfo? {
+        // Asked of the editor rather than RichInputConnection's expected selection: dictation
+        // commits through the action input transaction, which goes around RichInputConnection,
+        // so its expected selection lags until onUpdateSelection arrives
+        val connection = latinIME.currentInputConnection ?: return null
+        val extracted = connection.getExtractedText(ExtractedTextRequest(), 0) ?: return null
+        if (extracted.selectionStart < 0 || extracted.selectionEnd < 0) return null
+
+        val start = extracted.startOffset + extracted.selectionStart
+        val end = extracted.startOffset + extracted.selectionEnd
+        return CursorInfo(start = minOf(start, end), end = maxOf(start, end))
+    }
+
+    override fun deleteBeforeCursor(count: Int): Boolean {
+        val connection = latinIME.currentInputConnection ?: return false
+        if (count <= 0) return true
+
+        connection.beginBatchEdit()
+        try {
+            connection.finishComposingText()
+            connection.deleteSurroundingText(count, 0)
+        } finally {
+            connection.endBatchEdit()
+        }
+        return true
     }
 
     override fun closeActionWindow() {
@@ -1510,6 +1539,8 @@ class UixManager(private val latinIME: LatinIME) {
         val returnToPanel = returnToVoiceOnlyPanel && closing == EmojiAction
         returnToVoiceOnlyPanel = false
         if(returnToPanel && voiceOnlyPanelEnabled()) {
+            // Still the same message: the panel's Undo keeps reaching back to where it was
+            voiceOnlyPanelState()?.keepAnchorOnNextOpen()
             onActionActivatedInternal(VoiceOnlyPanelAction, skipOverride = true)
         }
     }
@@ -1739,10 +1770,15 @@ class UixManager(private val latinIME: LatinIME) {
         return VoicePanelFields.accepts(editorInfo.inputType)
     }
 
+    private fun voiceOnlyPanelState(): VoiceOnlyPanelPersistentState? =
+        persistentStates[VoiceOnlyPanelAction] as? VoiceOnlyPanelPersistentState
+
     fun onInputFinishing() {
         voiceOnlyPanelOfferedForInput = false
         // Normal reopen rules apply on the next showing (inputViewStarted)
         closeActionWindowWithoutReturn()
+        // The next panel window sets a new Undo anchor for whatever field it opens in
+        voiceOnlyPanelState()?.forgetAnchor()
         languageSwitcherDialog?.dismiss()
         isShowingActionEditor.value = false
         resizers.hideResizer()

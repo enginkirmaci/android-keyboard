@@ -31,6 +31,9 @@ sealed interface VoicePanelEvent {
 
     /** The Send key ran the editor action; the panel starts over for the next message. */
     data object Sent : VoicePanelEvent
+
+    /** The Undo key took back what was entered; the panel starts over. */
+    data object Undone : VoicePanelEvent
 }
 
 /** What the panel has to do with its dictation session after an event. */
@@ -102,7 +105,7 @@ data class VoicePanelState(val phase: VoicePanelPhase = VoicePanelPhase.Ready) {
 
         is VoicePanelEvent.Failed -> Step(VoicePanelState(VoicePanelPhase.Error(event.message)))
 
-        VoicePanelEvent.Sent -> if (phase.isDictating) {
+        VoicePanelEvent.Sent, VoicePanelEvent.Undone -> if (phase.isDictating) {
             Step(this)
         } else {
             Step(VoicePanelState(VoicePanelPhase.Ready))

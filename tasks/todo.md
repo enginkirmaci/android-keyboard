@@ -101,7 +101,7 @@ Commands used below:
 
 ---
 
-### Task 4: Undo key removes everything entered since the panel opened or the last Send
+### Task 4 ✅ (code done 2026-12-12; phone check at Checkpoint 2): Undo key removes everything entered since the panel opened or the last Send
 
 **Description:** The panel keeps an anchor: the cursor position when it opened for this field, after each Send, and when it comes back from QWERTY (not when it comes back from the emoji window). Undo deletes everything between the anchor and the cursor in one step — all dictations and any emoji in between. If the cursor is now before the anchor or text is selected, it falls back to Ctrl+Z. If the app gives no cursor position, it falls back to today's `LastDictation` check. Undo is disabled when nothing follows the anchor. The deletion rule is a pure `undoSpan(anchor, cursor, hasSelection)` in `voiceinput-shared`. The action bar's undo key is unchanged.
 
@@ -111,7 +111,7 @@ Commands used below:
 - [ ] Cursor moved before the anchor, or a selection → Ctrl+Z; app without a cursor position → last dictation only. `undoSpan` unit tests cover these cases plus "nothing after the anchor".
 
 **Verification:**
-- [ ] Tests pass: `./gradlew :voiceinput-shared:testDebugUnitTest` (`UndoSpanTest`)
+- [x] Tests pass: `./gradlew :voiceinput-shared:testDebugUnitTest` (`UndoSpanTest`)
 - [ ] Manual check: the cases above in WhatsApp and one other chat app, starting with a field that already has text in it
 
 **Dependencies:** Task 2; Task 5 for the emoji case of the first criterion

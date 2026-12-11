@@ -60,6 +60,12 @@ enum class TutorialMode {
     ResizerTutorial
 }
 
+/** A selection in the field; [start] == [end] for a plain cursor. */
+data class CursorInfo(val start: Int, val end: Int) {
+    val hasSelection: Boolean
+        get() = end != start
+}
+
 interface KeyboardManagerForAction {
     fun getContext(): Context
     fun getLifecycleScope(): LifecycleCoroutineScope
@@ -88,6 +94,18 @@ interface KeyboardManagerForAction {
 
     /** True when the field has any text before or after the cursor, or selected. */
     fun fieldHasText(): Boolean
+
+    /**
+     * The cursor and selection in the field, as UTF-16 indices from the start of the field, read
+     * from the editor itself. Null when the app does not report it.
+     */
+    fun cursorPosition(): CursorInfo?
+
+    /**
+     * Finishes any composing text, then deletes [count] UTF-16 characters right before the cursor
+     * in one batch edit. Returns false when there is no field to edit.
+     */
+    fun deleteBeforeCursor(count: Int): Boolean
 
     fun closeActionWindow()
     fun forceActionWindowAboveKeyboard(to: Boolean)

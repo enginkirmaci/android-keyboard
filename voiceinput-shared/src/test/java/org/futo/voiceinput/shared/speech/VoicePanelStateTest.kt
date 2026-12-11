@@ -10,6 +10,7 @@ import org.futo.voiceinput.shared.speech.VoicePanelEvent.MicTapped
 import org.futo.voiceinput.shared.speech.VoicePanelEvent.Processing
 import org.futo.voiceinput.shared.speech.VoicePanelEvent.RecordingStarted
 import org.futo.voiceinput.shared.speech.VoicePanelEvent.Sent
+import org.futo.voiceinput.shared.speech.VoicePanelEvent.Undone
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -202,6 +203,22 @@ class VoicePanelStateTest {
     fun `a send while a dictation runs is ignored`() {
         for (state in listOf(loading, listening, processing)) {
             assertEquals(state, state.on(Sent).state)
+        }
+    }
+
+    @Test
+    fun `undo returns the panel to Ready`() {
+        for (state in listOf(ready, review, error)) {
+            val step = state.on(Undone)
+            assertEquals(VoicePanelPhase.Ready, step.state.phase)
+            assertEquals(None, step.effect)
+        }
+    }
+
+    @Test
+    fun `an undo while a dictation runs is ignored`() {
+        for (state in listOf(loading, listening, processing)) {
+            assertEquals(state, state.on(Undone).state)
         }
     }
 
