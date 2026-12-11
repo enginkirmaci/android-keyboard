@@ -82,7 +82,9 @@ private const val SendSettleMs = 250L
  * The mic dictates: each tap from Ready, Review or Error starts a new [DictationSession], the
  * next tap (or silence) finishes it, and the panel stays open for the next one. The Keyboard key
  * returns to the letter keys. Send runs the app's editor action (or Enter) and is enabled while
- * the field has text and no dictation runs. Emoji and Undo are drawn only for now.
+ * the field has text and no dictation runs. Emoji opens the emoji window; leaving it by the
+ * user's own action reopens this panel (UixManager.closeActionWindow), as a new window in Ready.
+ * Undo is drawn only for now.
  */
 class VoiceOnlyPanelWindow(
     private val manager: KeyboardManagerForAction,
@@ -299,10 +301,12 @@ class VoiceOnlyPanelWindow(
                 modifier = Modifier.align(Alignment.TopStart)
             )
 
+            // Off while a dictation runs: opening emoji closes this window, which would cancel it
             CornerKey(
                 icon = R.drawable.smile,
                 description = stringResource(R.string.voice_only_panel_emoji),
-                onClick = { },
+                onClick = { manager.activateAction(EmojiAction) },
+                enabled = !dictating,
                 modifier = Modifier.align(Alignment.TopEnd)
             )
 

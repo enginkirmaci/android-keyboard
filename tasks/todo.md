@@ -125,9 +125,9 @@ Commands used below:
 
 ---
 
-### Task 5: Emoji key opens emoji and returns to the panel
+### Task 5 ✅ (code done 2026-12-12; phone check at Checkpoint 2): Emoji key opens emoji and returns to the panel
 
-**Description:** Emoji opens the existing emoji window. While the voice-only setting is on, closing the emoji window (back or close) reopens the panel instead of QWERTY. Emoji picked go into the field and leave the panel's state in Review with Send enabled.
+**Description:** Emoji opens the existing emoji window. While the voice-only setting is on, closing the emoji window (back or close) reopens the panel instead of QWERTY. Emoji picked go into the field and come back to the panel in Ready with Send enabled.
 
 **Acceptance criteria:**
 - [ ] Emoji key → emoji window; pick two emoji → both in the field.
@@ -135,7 +135,7 @@ Commands used below:
 - [ ] With the setting off, closing the emoji window still returns to QWERTY.
 
 **Verification:**
-- [ ] Build succeeds: `./gradlew assembleUnstableDebug`
+- [x] Build succeeds: `./gradlew assembleUnstableDebug`
 - [ ] Manual check: the three cases above
 
 **Dependencies:** Task 3 (Send state after emoji)

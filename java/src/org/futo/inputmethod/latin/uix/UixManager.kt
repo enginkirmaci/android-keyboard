@@ -127,6 +127,7 @@ import org.futo.inputmethod.latin.uix.actions.ActionRegistry
 import org.futo.inputmethod.latin.uix.actions.AllActions
 import org.futo.inputmethod.latin.uix.actions.BugViewerAction
 import org.futo.inputmethod.latin.uix.actions.BugViewerState
+import org.futo.inputmethod.latin.uix.actions.EmojiAction
 import org.futo.inputmethod.latin.uix.actions.KeyboardModeAction
 import org.futo.inputmethod.latin.uix.actions.PersistentEmojiState
 import org.futo.inputmethod.latin.uix.actions.VoiceOnlyPanelAction
@@ -508,7 +509,7 @@ class UixActionKeyboardManager(val uixManager: UixManager, val latinIME: LatinIM
         uixManager.resizers.displayResizer()
 
         if(uixManager.currWindowAction != KeyboardModeAction) {
-            uixManager.closeActionWindow()
+            uixManager.closeActionWindowWithoutReturn()
         }
     }
 
@@ -1497,11 +1498,26 @@ class UixManager(private val latinIME: LatinIME) {
     }
 
     fun closeActionWindow(allowSkipClosing: Boolean = false) {
+        val closing = currWindowAction.value
         if(returnBackToMainKeyboardViewFromAction(allowSkipClosing) == false) return
 
         // Reset any typeface override as they're not supposed to persist outside of an active
         // action window
         keyboardManagerForAction.overrideKeyboardTypeface(null)
+
+        // The user left the emoji window opened from the voice-only panel: back to the panel
+        // rather than the letter keys
+        val returnToPanel = returnToVoiceOnlyPanel && closing == EmojiAction
+        returnToVoiceOnlyPanel = false
+        if(returnToPanel && voiceOnlyPanelEnabled()) {
+            onActionActivatedInternal(VoiceOnlyPanelAction, skipOverride = true)
+        }
+    }
+
+    /** Closes the current window to the letter keys, never back to the voice-only panel. */
+    fun closeActionWindowWithoutReturn() {
+        returnToVoiceOnlyPanel = false
+        closeActionWindow()
     }
 
 
@@ -1543,11 +1559,19 @@ class UixManager(private val latinIME: LatinIME) {
         if(alt) {
             onActionAltActivatedInternal(action)
         } else {
+            val fromVoiceOnlyPanel = currWindowAction.value == VoiceOnlyPanelAction
             if (currWindowAction.value != null && action.windowImpl != null) {
-                closeActionWindow()
+                // The window is being replaced, so it doesn't return to the panel
+                closeActionWindowWithoutReturn()
             }
 
             onActionActivatedInternal(action)
+
+            // Emoji opened from the panel's Emoji key goes back to the panel when the user leaves
+            // it; emoji opened from the letter keys' action bar goes back to the letter keys
+            if (action.windowImpl != null) {
+                returnToVoiceOnlyPanel = fromVoiceOnlyPanel && currWindowAction.value == EmojiAction
+            }
         }
     }
 
@@ -1699,18 +1723,26 @@ class UixManager(private val latinIME: LatinIME) {
     // Hiding the keyboard (onInputFinishing) clears it.
     private var voiceOnlyPanelOfferedForInput = false
 
+    // Set while the emoji window opened from the voice-only panel's Emoji key is showing, so the
+    // user's own way out of it (back, ABC, close) reopens the panel. Cleared whenever the window
+    // closes for another reason (field finished, keyboard hidden, replaced by another window).
+    private var returnToVoiceOnlyPanel = false
+
+    // The setting's toggle is hidden while system voice input is used
+    private fun voiceOnlyPanelEnabled(): Boolean =
+        latinIME.getSetting(VOICE_ONLY_KEYBOARD) && !latinIME.getSetting(USE_SYSTEM_VOICE_INPUT)
+
     private fun shouldOpenVoiceOnlyPanel(editorInfo: EditorInfo?): Boolean {
         if(editorInfo == null) return false
         if(voiceOnlyPanelOfferedForInput) return false
-        if(!latinIME.getSetting(VOICE_ONLY_KEYBOARD)) return false
-        // The setting's toggle is hidden while system voice input is used
-        if(latinIME.getSetting(USE_SYSTEM_VOICE_INPUT)) return false
+        if(!voiceOnlyPanelEnabled()) return false
         return VoicePanelFields.accepts(editorInfo.inputType)
     }
 
     fun onInputFinishing() {
         voiceOnlyPanelOfferedForInput = false
-        closeActionWindow()
+        // Normal reopen rules apply on the next showing (inputViewStarted)
+        closeActionWindowWithoutReturn()
         languageSwitcherDialog?.dismiss()
         isShowingActionEditor.value = false
         resizers.hideResizer()
@@ -1757,7 +1789,7 @@ class UixManager(private val latinIME: LatinIME) {
     }
 
     fun onDestroy() {
-        closeActionWindow()
+        closeActionWindowWithoutReturn()
         persistentStates.values.filterNotNull().forEach {
             it.close()
         }

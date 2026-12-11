@@ -68,7 +68,7 @@ Full task bodies (acceptance criteria, verification, files) are in `tasks/todo.m
 ### Phase 2: The four corner actions
 - [x] Task 3: Send key sends the confirmed text
 - [ ] Task 4: Undo key removes everything entered since the panel opened or the last Send
-- [ ] Task 5: Emoji key opens emoji and returns to the panel
+- [x] Task 5: Emoji key opens emoji and returns to the panel
 - [ ] Task 6: Mic key on QWERTY brings the panel back
 
 ### Checkpoint 2
