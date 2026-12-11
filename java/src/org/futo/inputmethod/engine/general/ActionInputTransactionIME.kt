@@ -1,6 +1,7 @@
 package org.futo.inputmethod.engine.general
 
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import org.futo.inputmethod.engine.IMEHelper
 import org.futo.inputmethod.engine.IMEInterface
 import org.futo.inputmethod.event.Event
@@ -103,19 +104,8 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
         (ic as? InputConnectionInternalComposingWrapper)?.send()
     }
 
-    override fun sendEditorAction(): Boolean {
-        val editorInfo = helper.getCurrentEditorInfo() ?: return false
-        val connection = ic ?: return false
-        val actionId = InputTypeUtils.getImeOptionsActionIdFromEditorInfo(editorInfo)
-
-        return when {
-            actionId == InputTypeUtils.IME_ACTION_CUSTOM_LABEL ->
-                connection.performEditorAction(editorInfo.actionId)
-            actionId != EditorInfo.IME_ACTION_NONE ->
-                connection.performEditorAction(actionId)
-            else -> false
-        }
-    }
+    override fun sendEditorAction(): Boolean =
+        performDeclaredEditorAction(helper.getCurrentEditorInfo(), ic)
 
     override fun cancel() {
         helper.requestCursorUpdate()
@@ -125,5 +115,23 @@ class ActionInputTransactionIME(val helper: IMEHelper) : IMEInterface, ActionInp
 
     fun ensureFinished() {
         isFinished = true
+    }
+}
+
+/**
+ * Runs the editor's own action (send, go, search, done) on [connection] when [editorInfo]
+ * declares one, like the keyboard's action key does. Returns false when the editor declares
+ * no action (or there is no editor), so the caller can send a plain Enter instead.
+ */
+fun performDeclaredEditorAction(editorInfo: EditorInfo?, connection: InputConnection?): Boolean {
+    if (editorInfo == null || connection == null) return false
+    val actionId = InputTypeUtils.getImeOptionsActionIdFromEditorInfo(editorInfo)
+
+    return when {
+        actionId == InputTypeUtils.IME_ACTION_CUSTOM_LABEL ->
+            connection.performEditorAction(editorInfo.actionId)
+        actionId != EditorInfo.IME_ACTION_NONE ->
+            connection.performEditorAction(actionId)
+        else -> false
     }
 }

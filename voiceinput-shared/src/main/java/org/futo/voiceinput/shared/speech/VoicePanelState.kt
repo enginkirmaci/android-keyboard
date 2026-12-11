@@ -28,6 +28,9 @@ sealed interface VoicePanelEvent {
     data class Finished(val text: String) : VoicePanelEvent
     data object Cancelled : VoicePanelEvent
     data class Failed(val message: String) : VoicePanelEvent
+
+    /** The Send key ran the editor action; the panel starts over for the next message. */
+    data object Sent : VoicePanelEvent
 }
 
 /** What the panel has to do with its dictation session after an event. */
@@ -55,6 +58,12 @@ data class VoicePanelState(val phase: VoicePanelPhase = VoicePanelPhase.Ready) {
     /** A dictation session is running; outside these phases the panel holds no recorder. */
     val isDictating: Boolean
         get() = phase.isDictating
+
+    /**
+     * Send works on whatever is in the field (typed on the letter keys, emoji or dictated), so
+     * the panel reads the field and passes [fieldHasText]; it is off while a dictation runs.
+     */
+    fun sendEnabled(fieldHasText: Boolean): Boolean = fieldHasText && !isDictating
 
     fun on(event: VoicePanelEvent): Step = when (event) {
         VoicePanelEvent.MicTapped -> when (phase) {
@@ -92,6 +101,12 @@ data class VoicePanelState(val phase: VoicePanelPhase = VoicePanelPhase.Ready) {
         }
 
         is VoicePanelEvent.Failed -> Step(VoicePanelState(VoicePanelPhase.Error(event.message)))
+
+        VoicePanelEvent.Sent -> if (phase.isDictating) {
+            Step(this)
+        } else {
+            Step(VoicePanelState(VoicePanelPhase.Ready))
+        }
     }
 
     companion object {

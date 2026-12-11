@@ -79,6 +79,16 @@ interface KeyboardManagerForAction {
      */
     fun deleteInsertedText(text: String): Boolean
 
+    /**
+     * Runs the current editor's action (send, go, search, done) outside an input transaction,
+     * like [ActionInputTransaction.sendEditorAction]. Returns false when the editor declares
+     * no action; the caller may then send a plain Enter key.
+     */
+    fun sendEditorAction(): Boolean
+
+    /** True when the field has any text before or after the cursor, or selected. */
+    fun fieldHasText(): Boolean
+
     fun closeActionWindow()
     fun forceActionWindowAboveKeyboard(to: Boolean)
 

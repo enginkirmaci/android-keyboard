@@ -1,6 +1,7 @@
 package org.futo.inputmethod.latin.uix.actions
 
 import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -22,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -65,6 +67,13 @@ private val TextSlotMaxHeight = 40.dp
 private val TextGap = 8.dp
 private val ListeningRingWidth = 4.dp
 
+// Disabled corner keys (Send on an empty field) are drawn at this opacity
+private const val DisabledKeyAlpha = 0.38f
+
+// The app handles the editor action (and clears its field) after Send returns; read the field
+// again once it has
+private const val SendSettleMs = 250L
+
 /**
  * The voice-only panel ("Solo" design): one large mic in the middle and four round keys in the
  * corners, shown instead of the letter keys. Opened by UixManager.inputStarted when the
@@ -72,7 +81,8 @@ private val ListeningRingWidth = 4.dp
  *
  * The mic dictates: each tap from Ready, Review or Error starts a new [DictationSession], the
  * next tap (or silence) finishes it, and the panel stays open for the next one. The Keyboard key
- * returns to the letter keys; Emoji, Undo and Send are drawn only for now.
+ * returns to the letter keys. Send runs the app's editor action (or Enter) and is enabled while
+ * the field has text and no dictation runs. Emoji and Undo are drawn only for now.
  */
 class VoiceOnlyPanelWindow(
     private val manager: KeyboardManagerForAction,
@@ -90,6 +100,11 @@ class VoiceOnlyPanelWindow(
     private val context = manager.getContext()
 
     private val panelState = mutableStateOf(VoicePanelState())
+
+    // Read from the field when the panel opens and after each panel action, so text typed on the
+    // letter keys, emoji or a dictation all enable Send
+    private val fieldHasText = mutableStateOf(false)
+    private var fieldCheckJob: Job? = null
 
     // The running dictation, if any. Events from a session that is no longer current are dropped.
     private var session: DictationSession? = null
@@ -110,6 +125,43 @@ class VoiceOnlyPanelWindow(
         // Once a dictation is over (text typed, cancelled or failed), release the recorder,
         // audio focus and any cloud socket
         if (!panelState.value.isDictating) endSession()
+
+        // The transcript is committed before Finished arrives, so the field is up to date
+        when (event) {
+            is VoicePanelEvent.Finished, VoicePanelEvent.Cancelled, is VoicePanelEvent.Failed ->
+                checkField()
+            else -> {}
+        }
+    }
+
+    /** Main thread only. */
+    private fun checkField() {
+        fieldCheckJob?.cancel()
+        fieldCheckJob = null
+        fieldHasText.value = manager.fieldHasText()
+    }
+
+    /** The Send key: the app's editor action, or Enter when the app declares none. */
+    private fun send() {
+        if (!panelState.value.sendEnabled(fieldHasText.value)) return
+
+        // No dictation runs here, so no input transaction is open to swallow the Enter key
+        if (!manager.sendEditorAction()) {
+            manager.sendKeyEvent(KeyEvent.KEYCODE_ENTER, 0)
+        }
+        // The message went out (or a line was added); nothing is left for the undo key
+        LastDictation.forget()
+        dispatch(VoicePanelEvent.Sent)
+
+        // An immediate read can still see the sent text; disable until the app has caught up,
+        // which also stops a double tap from sending twice
+        fieldHasText.value = false
+        fieldCheckJob?.cancel()
+        fieldCheckJob = manager.getLifecycleScope().launch(Dispatchers.Main) {
+            delay(SendSettleMs)
+            fieldCheckJob = null
+            fieldHasText.value = manager.fieldHasText()
+        }
     }
 
     private fun startDictation() {
@@ -227,6 +279,9 @@ class VoiceOnlyPanelWindow(
             onDispose { view.keepScreenOn = false }
         }
 
+        LaunchedEffect(Unit) { checkField() }
+        val sendEnabled = panelState.value.sendEnabled(fieldHasText.value)
+
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // Sized from the panel height so the mic still fits between the corner keys on a
             // short keyboard
@@ -290,7 +345,8 @@ class VoiceOnlyPanelWindow(
             CornerKey(
                 icon = R.drawable.send,
                 description = stringResource(R.string.voice_only_panel_send),
-                onClick = { },
+                onClick = { send() },
+                enabled = sendEnabled,
                 modifier = Modifier.align(Alignment.BottomEnd)
             )
         }
@@ -299,6 +355,8 @@ class VoiceOnlyPanelWindow(
     override fun close(): CloseResult {
         // Field change, keyboard hidden or the Keyboard key: stop any dictation in progress
         endSession()
+        fieldCheckJob?.cancel()
+        fieldCheckJob = null
         return CloseResult.Default
     }
 }
@@ -431,12 +489,14 @@ private fun CornerKey(
     @DrawableRes icon: Int,
     description: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     RoundKey(
         icon = icon,
         description = description,
         onClick = onClick,
+        enabled = enabled,
         size = CornerKeySize,
         iconSize = CornerIconSize,
         color = LocalKeyboardScheme.current.keyboardContainer,
@@ -454,13 +514,17 @@ private fun RoundKey(
     iconSize: Dp,
     color: Color,
     contentColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
+    // A disabled key ignores taps and is announced as disabled; it is drawn at reduced contrast
+    val alpha = if (enabled) 1.0f else DisabledKeyAlpha
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = CircleShape,
-        color = color,
-        contentColor = contentColor,
+        color = color.copy(alpha = color.alpha * alpha),
+        contentColor = contentColor.copy(alpha = contentColor.alpha * alpha),
         modifier = modifier.size(size)
     ) {
         Box(contentAlignment = Alignment.Center) {

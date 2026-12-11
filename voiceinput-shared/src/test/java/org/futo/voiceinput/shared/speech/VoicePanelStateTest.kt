@@ -9,6 +9,7 @@ import org.futo.voiceinput.shared.speech.VoicePanelEvent.Finished
 import org.futo.voiceinput.shared.speech.VoicePanelEvent.MicTapped
 import org.futo.voiceinput.shared.speech.VoicePanelEvent.Processing
 import org.futo.voiceinput.shared.speech.VoicePanelEvent.RecordingStarted
+import org.futo.voiceinput.shared.speech.VoicePanelEvent.Sent
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -165,6 +166,51 @@ class VoicePanelStateTest {
         for (state in listOf(ready, review, error)) {
             assertEquals(false, state.isDictating)
         }
+    }
+
+    @Test
+    fun `send is disabled on an empty field in every phase`() {
+        for (state in listOf(ready, loading, listening, processing, review, error)) {
+            assertEquals(false, state.sendEnabled(fieldHasText = false))
+        }
+    }
+
+    @Test
+    fun `send is enabled when the field has text and no dictation runs`() {
+        for (state in listOf(ready, review, error)) {
+            assertEquals(true, state.sendEnabled(fieldHasText = true))
+        }
+    }
+
+    @Test
+    fun `send is disabled while a dictation runs, even with text in the field`() {
+        for (state in listOf(loading, listening, processing)) {
+            assertEquals(false, state.sendEnabled(fieldHasText = true))
+        }
+    }
+
+    @Test
+    fun `sending returns the panel to Ready`() {
+        for (state in listOf(ready, review, error)) {
+            val step = state.on(Sent)
+            assertEquals(VoicePanelPhase.Ready, step.state.phase)
+            assertEquals(None, step.effect)
+        }
+    }
+
+    @Test
+    fun `a send while a dictation runs is ignored`() {
+        for (state in listOf(loading, listening, processing)) {
+            assertEquals(state, state.on(Sent).state)
+        }
+    }
+
+    @Test
+    fun `dictate then send goes Review, then Ready`() {
+        val reviewed = processing.on(Finished("send this please")).state
+        assertEquals(VoicePanelPhase.Review(wordCount = 3), reviewed.phase)
+        assertEquals(true, reviewed.sendEnabled(fieldHasText = true))
+        assertEquals(VoicePanelPhase.Ready, reviewed.on(Sent).state.phase)
     }
 
     @Test

@@ -106,6 +106,7 @@ import org.futo.inputmethod.accessibility.AccessibilityUtils
 import org.futo.inputmethod.engine.ExpandableSuggestionBarConfiguration
 import org.futo.inputmethod.engine.IMEInterface
 import org.futo.inputmethod.engine.NonExpandableSuggestionBar
+import org.futo.inputmethod.engine.general.performDeclaredEditorAction
 import org.futo.inputmethod.event.Event
 import org.futo.inputmethod.latin.ATLCompat
 import org.futo.inputmethod.latin.AudioAndHapticFeedbackManager
@@ -394,6 +395,17 @@ class UixActionKeyboardManager(val uixManager: UixManager, val latinIME: LatinIM
 
         connection.deleteSurroundingText(text.length, 0)
         return true
+    }
+
+    override fun sendEditorAction(): Boolean =
+        performDeclaredEditorAction(latinIME.currentInputEditorInfo, latinIME.currentInputConnection)
+
+    override fun fieldHasText(): Boolean {
+        val connection = latinIME.currentInputConnection ?: return false
+        return !connection.getTextBeforeCursor(1, 0).isNullOrEmpty() ||
+                !connection.getTextAfterCursor(1, 0).isNullOrEmpty() ||
+                // Select-all leaves nothing on either side of the selection
+                !connection.getSelectedText(0).isNullOrEmpty()
     }
 
     override fun closeActionWindow() {

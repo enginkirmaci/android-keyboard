@@ -77,7 +77,7 @@ Commands used below:
 
 ## Phase 2: The four corner actions
 
-### Task 3: Send key sends the confirmed text
+### Task 3 ✅ (code done 2026-12-12; phone check at Checkpoint 2): Send key sends the confirmed text
 
 **Description:** Send runs `sendEditorAction()`, falling back to a raw Enter when the app declares no action — the same path auto-Enter uses. It is enabled when the field has text (checked around the cursor when the panel opens and after each panel action, so text from QWERTY, emoji or dictation all count) and disabled while listening. After sending it clears `LastDictation`, moves the Undo anchor to the cursor (Task 4) and returns the panel to Ready. Auto-Enter is ignored while the panel is open.
 
@@ -87,7 +87,7 @@ Commands used below:
 - [ ] With auto-Enter on, the panel still waits for Send.
 
 **Verification:**
-- [ ] Tests pass: `./gradlew :voiceinput-shared:testDebugUnitTest` (state: send disabled while listening, Ready after send)
+- [x] Tests pass: `./gradlew :voiceinput-shared:testDebugUnitTest` (state: send disabled while listening, Ready after send)
 - [ ] Manual check: WhatsApp + one app without a send action (a notes app: Send adds a new line)
 
 **Dependencies:** Task 2
