@@ -56,7 +56,7 @@ DictationSession (extracted) ── VoicePanelState ───────┤
 Full task bodies (acceptance criteria, verification, files) are in `tasks/todo.md`.
 
 ### Phase 1: Tracer bullet — the panel replaces the keyboard and dictates
-- [x] Task 1: Setting opens the panel instead of the letter keys; Keyboard key returns to QWERTY (device check pending)
+- [x] Task 1: Setting opens the panel instead of the letter keys; Keyboard key returns to QWERTY
 - [ ] Task 2: Mic dictates into the field and the panel stays open (DictationSession + VoicePanelState)
 
 ### Checkpoint 1
