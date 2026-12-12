@@ -313,7 +313,20 @@ Commands used below:
 
 ---
 
-## Checkpoint 4: Complete
-- [ ] All acceptance criteria met; unit tests pass; build is clean
+## Checkpoint 4 (phone, 2026-12-12): passed except the animation
+- [x] Emoji after a force-stop, from the panel without visiting QWERTY: grid fills the window, also on reopen
+- [x] The hint starts dictation; fewer accidental Sends; the dead strip does nothing
+- [x] "Press Enter when dictation ends" on: WhatsApp message goes out with one Sent cue; off: waits for Send
+- [x] Keyboard → QWERTY → mic opens the panel listening; field focus and emoji return open in Ready
+- [ ] Listening/processing animation is far behind the HTML design → Task 15
+- [x] Unit tests pass (175); build is clean
+
+### Task 15: Bring the listening and processing animation up to the HTML design
+**Description:** The phone retest found the Compose animation much weaker than Solo's HTML. Match the design's mic fill and depth, ring weight and timing, and easing more closely; keep the voice reaction and a processing look.
+**Verification:** build; side-by-side with `docs/design/voice-keyboard-concepts/01-solo.html` on the phone
+
+## Checkpoint 5: Complete
+- [ ] Animation retest on the phone
+- [ ] Partial-sight user test
 - [ ] The spec's assumption tests run with a partial-sight user: can they read the field to review? mis-tap count in 5 minutes? state known with sound off? does silence auto-stop cut them off?
 - [ ] Ready for review
