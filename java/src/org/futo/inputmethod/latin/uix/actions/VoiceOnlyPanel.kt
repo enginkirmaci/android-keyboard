@@ -187,7 +187,8 @@ private const val AutoSendDelayMs = 100L
 /**
  * The voice-only panel ("Solo" design): one large mic in the middle and four round keys in the
  * corners, shown instead of the letter keys. Opened by UixManager.inputStarted when the
- * voice-only keyboard setting is on.
+ * voice-only keyboard setting is on, and by the letter keys' mic key, which also starts a
+ * dictation as if the mic were tapped ([VoiceOnlyPanelPersistentState.startDictationOnNextOpen]).
  *
  * The mic dictates: each tap from Ready, Review or Error starts a new [DictationSession], the
  * next tap (or silence) finishes it, and the panel stays open for the next one. The Keyboard key
@@ -226,9 +227,14 @@ class VoiceOnlyPanelWindow(
     // What Undo can do, read with the field (Send's moments); combined with the phase when drawn
     private val undoField = mutableStateOf(UndoField())
 
+    // Opened by the letter keys' mic key: dictate as soon as the panel is shown, once
+    private var startDictationOnShow = false
+
     init {
-        // Built synchronously by UixManager, so the keep request from the emoji return is current
+        // Built synchronously by UixManager, so the keep request from the emoji return and the
+        // mic key's start request are current
         persistent.onPanelOpening { manager.cursorPosition()?.start }
+        startDictationOnShow = persistent.takeStartDictation()
     }
 
     // The running dictation, if any. Events from a session that is no longer current are dropped.
@@ -542,6 +548,13 @@ class VoiceOnlyPanelWindow(
         }
 
         LaunchedEffect(Unit) { checkField() }
+        // After the field check, so the mic's start sees the field as a tap would
+        LaunchedEffect(Unit) {
+            if (startDictationOnShow) {
+                startDictationOnShow = false
+                dispatch(VoicePanelEvent.MicTapped)
+            }
+        }
         val sendEnabled = panelState.value.sendEnabled(fieldHasText.value)
         val undoState = undoField.value
         val undoKeyEnabled = undoEnabled(
@@ -1257,6 +1270,9 @@ private fun BoxScope.CornerKey(
  * sets it ([onPanelOpening]), except when UixManager reopens the panel from the emoji window
  * ([keepAnchorOnNextOpen]). Send replaces it once the field has settled ([anchorAfterSend]).
  * UixManager forgets it when input finishes ([forgetAnchor]). Null when the field gives no cursor.
+ *
+ * Also a one-shot start request: a panel opened by the letter keys' mic key starts dictating
+ * ([startDictationOnNextOpen], taken by the next window); [forgetAnchor] drops it too.
  */
 class VoiceOnlyPanelPersistentState(manager: KeyboardManagerForAction) : PersistentActionState {
     val voice = VoiceInputPersistentState(manager)
@@ -1270,9 +1286,23 @@ class VoiceOnlyPanelPersistentState(manager: KeyboardManagerForAction) : Persist
 
     private var keepAnchor = false
 
+    private var startDictation = false
+
     /** The next panel window comes back from the emoji window and keeps the anchor. */
     fun keepAnchorOnNextOpen() {
         keepAnchor = true
+    }
+
+    /** The next panel window was opened by the letter keys' mic key and starts a dictation. */
+    fun startDictationOnNextOpen() {
+        startDictation = true
+    }
+
+    /** Called by each new panel window as it is built: whether it starts a dictation (once). */
+    fun takeStartDictation(): Boolean {
+        val start = startDictation
+        startDictation = false
+        return start
     }
 
     /** Called by each new panel window as it is built. */
@@ -1297,6 +1327,7 @@ class VoiceOnlyPanelPersistentState(manager: KeyboardManagerForAction) : Persist
         undoAnchor = null
         anchorPending = false
         keepAnchor = false
+        startDictation = false
     }
 
     override suspend fun cleanUp() = voice.cleanUp()

@@ -89,7 +89,7 @@ Full task bodies (acceptance criteria, verification, files) are in `tasks/todo.m
 - [x] Task 11: Smaller Undo and Send areas; the hint dictates
 - [x] Task 12: Listening animation, a processing state, a cue when recording stops
 - [x] Task 13: "Press Enter when dictation ends" works in the panel (reverses the earlier auto-Enter-off decision)
-- [ ] Task 14: The QWERTY mic opens the panel already dictating
+- [x] Task 14: The QWERTY mic opens the panel already dictating
 
 ### Checkpoint 4: Complete
 - [ ] Phone retest of Phase 4, then the partial-sight user test

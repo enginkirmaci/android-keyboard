@@ -303,7 +303,7 @@ Commands used below:
 **Verification:** build; phone in WhatsApp and a notes app with the setting on and off
 **Files likely touched:** `uix/actions/VoiceOnlyPanel.kt`
 
-### Task 14: The QWERTY mic opens the panel already dictating
+### Task 14 ✅ (code done 2026-12-12; phone check at Checkpoint 4): The QWERTY mic opens the panel already dictating
 **Description:** A one-shot flag set only where the mic key resolves to the panel starts a dictation as the panel opens. Auto-open on a field, hide/re-show and the emoji return still open in Ready.
 **Acceptance criteria:**
 - [ ] Keyboard key → QWERTY → mic: panel opens listening

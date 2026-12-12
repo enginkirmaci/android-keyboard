@@ -715,8 +715,11 @@ class UixManager(private val latinIME: LatinIME) {
         else
             ActionRegistry.getActionOverride(latinIME, rawAction)
 
+        // The letter keys' mic key, overridden to the voice-only panel: the panel opens dictating
+        val micKeyToPanel = !skipOverride && action == VoiceOnlyPanelAction && rawAction != action
+
         if (action.windowImpl != null) {
-            enterActionWindowView(action)
+            enterActionWindowView(action, startDictation = micKeyToPanel)
         } else if (action.simplePressImpl != null) {
             action.simplePressImpl.invoke(keyboardManagerForAction, persistentStates[action])
         } else {
@@ -805,7 +808,7 @@ class UixManager(private val latinIME: LatinIME) {
         }
     }
 
-    private fun enterActionWindowView(action: Action) {
+    private fun enterActionWindowView(action: Action, startDictation: Boolean = false) {
         assert(action.windowImpl != null)
 
         currWindowAction.value = action
@@ -817,6 +820,9 @@ class UixManager(private val latinIME: LatinIME) {
         if (persistentStates[action] == null) {
             persistentStates[action] = action.persistentState?.let { it(keyboardManagerForAction) }
         }
+
+        // Set after the state exists (it is made on the panel's first open), read as the window is built
+        if (startDictation) voiceOnlyPanelState()?.startDictationOnNextOpen()
 
         currWindowActionWindow.value = (action.windowImpl!!)(keyboardManagerForAction, persistentStates[action])
 
@@ -1781,7 +1787,8 @@ class UixManager(private val latinIME: LatinIME) {
         voiceOnlyPanelOfferedForInput = false
         // Normal reopen rules apply on the next showing (inputViewStarted)
         closeActionWindowWithoutReturn()
-        // The next panel window sets a new Undo anchor for whatever field it opens in
+        // The next panel window sets a new Undo anchor for whatever field it opens in (and
+        // doesn't start a dictation asked for before input finished)
         voiceOnlyPanelState()?.forgetAnchor()
         languageSwitcherDialog?.dismiss()
         isShowingActionEditor.value = false
