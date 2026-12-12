@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -121,6 +122,12 @@ class RecognizerView(
             CurrentView.BackendError -> Phase.BackendError
         }
     }
+
+    /**
+     * The input level while listening, 0 to 1, updated about every 100 ms; stays 0 when the
+     * animate-bubble setting is off. For callers that draw their own UI instead of [Content].
+     */
+    val magnitude: FloatState = magnitudeState
 
     /** The backend failure behind [Phase.BackendError]; null before any failure. */
     val backendError: State<BackendError?> = backendErrorState

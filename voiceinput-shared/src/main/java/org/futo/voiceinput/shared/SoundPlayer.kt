@@ -25,6 +25,7 @@ class SoundPlayer(
     private var cancelSound: Int = -1
 
     // The voice-only panel's own sounds
+    private var recordingStoppedSound: Int = -1
     private var stoppedSound: Int = -1
     private var sentSound: Int = -1
     private var undoneSound: Int = -1
@@ -32,6 +33,7 @@ class SoundPlayer(
     init {
         startSound = soundPool.load(this.context, R.raw.start, 0)
         cancelSound = soundPool.load(this.context, R.raw.cancel, 0)
+        recordingStoppedSound = soundPool.load(this.context, R.raw.voice_recording_stopped, 0)
         stoppedSound = soundPool.load(this.context, R.raw.voice_stopped, 0)
         sentSound = soundPool.load(this.context, R.raw.voice_sent, 0)
         undoneSound = soundPool.load(this.context, R.raw.voice_undone, 0)
@@ -66,6 +68,11 @@ class SoundPlayer(
 
     fun playCancelSound() {
         playSoundOrLoad(cancelSound)
+    }
+
+    /** Recording ended; the transcript is on its way. */
+    fun playRecordingStoppedSound() {
+        playSoundOrLoad(recordingStoppedSound)
     }
 
     /** A dictation finished and its text was typed. */

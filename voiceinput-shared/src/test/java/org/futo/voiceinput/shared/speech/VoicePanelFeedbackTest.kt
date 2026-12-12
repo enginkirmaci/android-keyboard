@@ -78,10 +78,42 @@ class VoicePanelFeedbackTest {
     }
 
     @Test
-    fun `mic taps and processing give nothing`() {
+    fun `mic taps give nothing`() {
         assertNull(feedback(VoicePanelPhase.Ready, VoicePanelEvent.MicTapped))
+        // The finish tap itself: the cue comes when recording has actually stopped
         assertNull(feedback(listening, VoicePanelEvent.MicTapped))
-        assertNull(feedback(listening, VoicePanelEvent.Processing))
+    }
+
+    @Test
+    fun `recording stopping while listening is recording stopped, with its own sound`() {
+        // The finish tap and the silence auto-stop both end in the recognizer's Processing
+        assertEquals(
+            VoicePanelFeedback(VoicePanelCue.RecordingStopped, VoicePanelSound.RecordingStopped),
+            feedback(listening, VoicePanelEvent.Processing)
+        )
+    }
+
+    @Test
+    fun `processing outside listening gives nothing`() {
+        assertNull(feedback(VoicePanelPhase.Processing, VoicePanelEvent.Processing))
+        assertNull(feedback(VoicePanelPhase.Loading, VoicePanelEvent.Processing))
+        assertNull(feedback(VoicePanelPhase.Ready, VoicePanelEvent.Processing))
+        assertNull(feedback(VoicePanelPhase.Review(2), VoicePanelEvent.Processing))
+        assertNull(feedback(error, VoicePanelEvent.Processing))
+    }
+
+    @Test
+    fun `each panel sound belongs to one cue`() {
+        val cases = listOf(
+            feedback(listening, VoicePanelEvent.Processing),
+            feedback(VoicePanelPhase.Processing, VoicePanelEvent.Finished("hello")),
+            feedback(VoicePanelPhase.Processing, VoicePanelEvent.Finished(" ")),
+            feedback(VoicePanelPhase.Review(1), VoicePanelEvent.Sent),
+            feedback(VoicePanelPhase.Ready, VoicePanelEvent.Undone)
+        ).map { it!! }
+        val sounds = cases.mapNotNull { it.sound }
+        assertEquals(VoicePanelSound.entries.toSet(), sounds.toSet())
+        assertEquals(sounds.size, sounds.toSet().size)
     }
 
     @Test
@@ -115,7 +147,7 @@ class VoicePanelFeedbackTest {
     }
 
     @Test
-    fun `the cues are one short, two short, one long, short-long, and two long`() {
+    fun `the cues are one short, two short, one long, short-long, two long, and one medium`() {
         fun pulses(cue: VoicePanelCue) = VoicePanelVibration.pattern(cue)
             .filterIndexed { i, _ -> i % 2 == 1 }
         val shortMax = 100L
@@ -138,5 +170,33 @@ class VoicePanelFeedbackTest {
         val nothing = pulses(VoicePanelCue.NothingTyped)
         assertEquals(2, nothing.size)
         assertTrue(nothing.all { it >= longMin })
+
+        // One pulse between short and long: a buzz, not a tick
+        val recordingStopped = pulses(VoicePanelCue.RecordingStopped)
+        assertEquals(1, recordingStopped.size)
+        assertTrue(recordingStopped.all { it > shortMax && it < longMin })
+    }
+
+    @Test
+    fun `recording stopped feels unlike the cues around it in a dictation`() {
+        fun pulses(cue: VoicePanelCue) = VoicePanelVibration.pattern(cue)
+            .filterIndexed { i, _ -> i % 2 == 1 }
+        val stopped = pulses(VoicePanelCue.RecordingStopped)
+
+        // Before it: one short tick. Same count, so at least three times as long.
+        val started = pulses(VoicePanelCue.ListeningStarted)
+        assertEquals(started.size, stopped.size)
+        assertTrue(stopped[0] >= 3 * started[0])
+
+        // After it: text landed (two short ticks) or nothing typed (two long buzzes). A different
+        // count from both, so the two cues of one dictation never blur into each other.
+        assertTrue(stopped.size != pulses(VoicePanelCue.Stopped).size)
+        assertTrue(stopped.size != pulses(VoicePanelCue.NothingTyped).size)
+    }
+
+    @Test
+    fun `recording stopped is over quickly, so a fast transcript does not cut it off`() {
+        // A new vibration replaces one still running; cloud transcripts can land within ~300 ms
+        assertTrue(VoicePanelVibration.pattern(VoicePanelCue.RecordingStopped).sum() <= 200)
     }
 }

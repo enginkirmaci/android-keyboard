@@ -268,6 +268,13 @@ class DictationSession(
             }
         }
 
+    /**
+     * The microphone input level, 0 to 1, while recording (0 before the recognizer exists and
+     * with the animate-bubble setting off). Snapshot state: read it where it should be observed.
+     */
+    val inputLevel: Float
+        get() = recognizerView.value?.magnitude?.floatValue ?: 0f
+
     /** Stop recording and transcribe; does nothing before recording started. */
     fun finish() {
         recognizerView.value?.finish()

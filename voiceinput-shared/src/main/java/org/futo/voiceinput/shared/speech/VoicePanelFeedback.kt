@@ -5,6 +5,9 @@ enum class VoicePanelCue {
     /** Recording actually began: speak now. */
     ListeningStarted,
 
+    /** Recording ended (finish tap or silence) and the transcript is on its way. */
+    RecordingStopped,
+
     /** The dictation finished and its text is in the field. */
     Stopped,
 
@@ -19,7 +22,7 @@ enum class VoicePanelCue {
 }
 
 /** A sound the panel plays itself. The start and cancel sounds of a session are not here. */
-enum class VoicePanelSound { Stopped, Cancel, Undone, Sent }
+enum class VoicePanelSound { RecordingStopped, Stopped, Cancel, Undone, Sent }
 
 /** What the panel does for one event: vibrate for [cue] and, if not null, play [sound]. */
 data class VoicePanelFeedback(val cue: VoicePanelCue, val sound: VoicePanelSound?)
@@ -48,6 +51,12 @@ fun voicePanelFeedback(
                 VoicePanelFeedback(VoicePanelCue.ListeningStarted, sound = null)
             } else null
 
+        // Recording ended, by the finish tap or by silence; the text follows (or nothing typed)
+        VoicePanelEvent.Processing ->
+            if (before is VoicePanelPhase.Listening && after == VoicePanelPhase.Processing) {
+                VoicePanelFeedback(VoicePanelCue.RecordingStopped, VoicePanelSound.RecordingStopped)
+            } else null
+
         is VoicePanelEvent.Finished -> when {
             !wasDictating -> null
             after is VoicePanelPhase.Review -> VoicePanelFeedback(VoicePanelCue.Stopped, VoicePanelSound.Stopped)
@@ -63,7 +72,8 @@ fun voicePanelFeedback(
         VoicePanelEvent.Undone ->
             if (!wasDictating) VoicePanelFeedback(VoicePanelCue.Undone, VoicePanelSound.Undone) else null
 
-        VoicePanelEvent.MicTapped, VoicePanelEvent.Processing -> null
+        // The finish tap itself: the cue waits until recording has actually stopped
+        VoicePanelEvent.MicTapped -> null
     }
 }
 
@@ -75,6 +85,7 @@ fun voicePanelFeedback(
  */
 object VoicePanelVibration {
     private const val ShortMs = 40L
+    private const val StopMs = 150L
     private const val MediumMs = 250L
     private const val LongMs = 300L
     private const val GapMs = 100L
@@ -82,6 +93,9 @@ object VoicePanelVibration {
     fun pattern(cue: VoicePanelCue): LongArray = when (cue) {
         // One short tick: the shortest, as the mic is already live
         VoicePanelCue.ListeningStarted -> longArrayOf(0, ShortMs)
+        // One medium buzz: unlike the start tick in length and unlike the two pulses that follow
+        // it (text landed, nothing typed) in count; short, so a fast transcript does not cut it
+        VoicePanelCue.RecordingStopped -> longArrayOf(0, StopMs)
         // Two short ticks
         VoicePanelCue.Stopped -> longArrayOf(0, ShortMs, GapMs, ShortMs)
         // Two long buzzes: unlike Stopped in length, so "nothing typed" never feels like success

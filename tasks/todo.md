@@ -285,7 +285,7 @@ Commands used below:
 **Verification:** `./gradlew :voiceinput-shared:testDebugUnitTest`; phone: count accidental Sends
 **Files likely touched:** `shared/speech/PanelHitTarget.kt` + test, `uix/actions/VoiceOnlyPanel.kt`
 
-### Task 12: Listening animation, a processing state, a cue when recording stops
+### Task 12 ✅ (code done 2026-12-12; phone check at Checkpoint 4): Listening animation, a processing state, a cue when recording stops
 **Description:** Port Solo's listening look (three rings around the mic, the middle one breathing, the mic glowing, the status line fading), driven by the voice level if the recognizer exposes it. Add a distinct visible processing indicator for the wait between speaking and the text landing, and a vibration and sound when recording stops.
 **Acceptance criteria:**
 - [ ] Listening is visibly alive and reacts to speech

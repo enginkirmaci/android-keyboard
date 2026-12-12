@@ -7,6 +7,13 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.KeyEvent
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -21,6 +28,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,7 +45,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -46,8 +57,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -74,6 +91,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.settings.Settings
@@ -94,6 +112,7 @@ import org.futo.voiceinput.shared.speech.VoicePanelEffect
 import org.futo.voiceinput.shared.speech.VoicePanelEvent
 import org.futo.voiceinput.shared.speech.VoicePanelFeedback
 import org.futo.voiceinput.shared.speech.VoicePanelPhase
+import org.futo.voiceinput.shared.speech.VoicePanelRings
 import org.futo.voiceinput.shared.speech.VoicePanelSizes
 import org.futo.voiceinput.shared.speech.VoicePanelSound
 import org.futo.voiceinput.shared.speech.VoicePanelState
@@ -107,6 +126,19 @@ import org.futo.voiceinput.shared.speech.voicePanelFeedback
 
 private val CornerIconSize = 26.dp
 private val ListeningRingWidth = 4.dp
+
+// The rings around the listening mic and the arc that turns around it while processing
+private val RingStrokeWidth = VoicePanelRings.RingStroke.dp
+private val ProcessingStrokeWidth = VoicePanelRings.ProcessingStroke.dp
+
+// The voice level follows speech quickly and settles slowly, so the rings swell with each word
+// instead of flickering with each 100 ms reading
+private const val LevelRiseMs = 90
+private const val LevelFallMs = 350
+
+// The start sound plays as recording begins and can read as speech on some devices (as in
+// AudioRecognizer); the rings only breathe until it is over
+private const val StartSoundMs = 600L
 
 // A disabled corner key is an outline in the text colour instead of a filled key
 private val DisabledKeyBorder = 2.dp
@@ -194,7 +226,13 @@ class VoiceOnlyPanelWindow(
     }
 
     // The running dictation, if any. Events from a session that is no longer current are dropped.
-    private var session: DictationSession? = null
+    // Snapshot state so the rings can follow its input level.
+    private val sessionState = mutableStateOf<DictationSession?>(null)
+    private var session: DictationSession?
+        get() = sessionState.value
+        set(value) {
+            sessionState.value = value
+        }
     private var sessionId = 0
     private var statusJob: Job? = null
 
@@ -381,7 +419,8 @@ class VoiceOnlyPanelWindow(
         when (feedback.cue) {
             VoicePanelCue.Sent -> manager.announce(context.getString(R.string.voice_only_panel_announce_sent))
             VoicePanelCue.Undone -> manager.announce(context.getString(R.string.voice_only_panel_announce_undone))
-            VoicePanelCue.ListeningStarted, VoicePanelCue.Stopped, VoicePanelCue.NothingTyped -> {}
+            VoicePanelCue.ListeningStarted, VoicePanelCue.RecordingStopped, VoicePanelCue.Stopped,
+            VoicePanelCue.NothingTyped -> {}
         }
     }
 
@@ -390,6 +429,7 @@ class VoiceOnlyPanelWindow(
         if (!context.getSetting(ENABLE_SOUND)) return
         val player = voiceState.soundPlayer ?: return
         when (sound) {
+            VoicePanelSound.RecordingStopped -> player.playRecordingStoppedSound()
             VoicePanelSound.Stopped -> player.playStoppedSound()
             VoicePanelSound.Cancel -> player.playCancelSound()
             VoicePanelSound.Sent -> player.playSentSound()
@@ -467,6 +507,16 @@ class VoiceOnlyPanelWindow(
 
         // Off while a dictation runs: opening emoji closes this window, which would cancel it
         val emojiEnabled = !dictating
+
+        // Rings while listening, an arc while processing; still with the system's animations off.
+        // Both are read only while drawing, so they redraw the panel without recomposing it.
+        val animate = remember { animationsEnabled(context) }
+        val motion = micMotion(phase)
+        val cycle = rememberMotionCycle(motion, animate)
+        val level = rememberVoiceLevel(
+            active = motion == MicMotion.Listening && animate,
+            inputLevel = { sessionState.value?.inputLevel ?: 0f }
+        )
 
         // Each key's pressed look, driven by the panel's touch handler below
         val keyboardPress = remember { MutableInteractionSource() }
@@ -611,6 +661,17 @@ class VoiceOnlyPanelWindow(
                             }
                         }
                 ) {
+                    // First, so the keys and the text draw over it; may reach past the panel
+                    MicRings(
+                        motion = motion,
+                        micSize = micSize,
+                        cycle = cycle,
+                        level = level,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clipToBounds()
+                    )
+
                     CornerKey(
                         icon = R.drawable.keyboard,
                         label = keyboardLabel,
@@ -640,7 +701,7 @@ class VoiceOnlyPanelWindow(
                                 .padding(top = VoicePanelSizes.EdgeMargin.dp)
                                 .size(textWidth, textRoom)
                         ) {
-                            StatusLine(phase, maxWidth = textWidth, room = textRoom)
+                            StatusLine(phase, maxWidth = textWidth, room = textRoom, cycle = cycle)
                         }
                     }
 
@@ -726,9 +787,11 @@ private data class CornerLayout(
 /**
  * Above the mic: the timer while listening, the word count in Review, the error message. A status
  * wider than [maxWidth] drops to the hint's size; the error takes as many lines as fit [room].
+ * The timer is in the accent colour and fades softly with the rings' [cycle] (the design's
+ * fadeSoft).
  */
 @Composable
-private fun StatusLine(phase: VoicePanelPhase, maxWidth: Dp, room: Dp) {
+private fun StatusLine(phase: VoicePanelPhase, maxWidth: Dp, room: Dp, cycle: State<Float>) {
     val status = when (phase) {
         is VoicePanelPhase.Listening -> elapsedSince(phase.startedAtMs)
         is VoicePanelPhase.Review -> LocalContext.current.resources.getQuantityString(
@@ -757,13 +820,20 @@ private fun StatusLine(phase: VoicePanelPhase, maxWidth: Dp, room: Dp) {
         }
     }
 
+    val listening = phase is VoicePanelPhase.Listening
     Text(
         text = status,
         style = if (fits) StatusStyle else HintStyle,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = if (listening) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis
+        overflow = TextOverflow.Ellipsis,
+        modifier = if (listening) {
+            Modifier.graphicsLayer {
+                alpha = VoicePanelRings.statusAlpha(VoicePanelRings.breath(cycle.value))
+            }
+        } else Modifier
     )
 }
 
@@ -800,6 +870,135 @@ private fun elapsedSince(startedAtMs: Long): String {
     return VoicePanelState.formatElapsed(now - startedAtMs)
 }
 
+/** What moves around the mic: rings while listening, a turning arc while processing. */
+private enum class MicMotion(val periodMs: Int) {
+    Listening(VoicePanelRings.BreathPeriodMs),
+    Processing(VoicePanelRings.SpinPeriodMs)
+}
+
+/** Loading keeps its spinner inside the mic; the other phases are still. */
+private fun micMotion(phase: VoicePanelPhase): MicMotion? = when (phase) {
+    is VoicePanelPhase.Listening -> MicMotion.Listening
+    VoicePanelPhase.Processing -> MicMotion.Processing
+    VoicePanelPhase.Ready, VoicePanelPhase.Loading, is VoicePanelPhase.Review,
+    is VoicePanelPhase.Error -> null
+}
+
+/** False when the system's animator duration scale is 0 ("Remove animations"). */
+private fun animationsEnabled(context: Context): Boolean = android.provider.Settings.Global.getFloat(
+    context.contentResolver,
+    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+    1f
+) > 0f
+
+/**
+ * 0 to 1 over [motion]'s period, repeating: one infinite transition, only while there is motion.
+ * Without motion, or with [animate] off, it stays 0 (rings at rest, arc at the top).
+ */
+@Composable
+private fun rememberMotionCycle(motion: MicMotion?, animate: Boolean): State<Float> {
+    val still = remember { mutableFloatStateOf(0f) }
+    return if (motion != null && animate) {
+        key(motion) {
+            rememberInfiniteTransition(label = "micMotion").animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(motion.periodMs, easing = LinearEasing)),
+                label = "micCycle"
+            )
+        }
+    } else still
+}
+
+/**
+ * The microphone level for the rings, 0 to 1 (see [VoicePanelRings.voiceLevel]), smoothed: it
+ * rises quickly and falls slowly. 0 while not [active].
+ */
+@Composable
+private fun rememberVoiceLevel(active: Boolean, inputLevel: () -> Float): State<Float> {
+    val level = remember { Animatable(0f) }
+    val currentInput by rememberUpdatedState(inputLevel)
+    LaunchedEffect(active) {
+        level.snapTo(0f)
+        if (!active) return@LaunchedEffect
+        delay(StartSoundMs)
+        snapshotFlow { VoicePanelRings.voiceLevel(currentInput()) }.collectLatest { target ->
+            val ms = if (target > level.value) LevelRiseMs else LevelFallMs
+            level.animateTo(target, tween(ms, easing = LinearOutSlowInEasing))
+        }
+    }
+    return level.asState()
+}
+
+/**
+ * Around the mic (centred in [modifier]'s bounds, as the mic is in the panel). Listening: the
+ * design's rings, the middle one breathing, all of them swelling with the voice [level], and a
+ * glow just outside the mic. Processing: a faint track with an arc turning on it. Reads [cycle]
+ * and [level] only while drawing.
+ */
+@Composable
+private fun MicRings(
+    motion: MicMotion?,
+    micSize: Dp,
+    cycle: State<Float>,
+    level: State<Float>,
+    modifier: Modifier
+) {
+    if (motion == null) return
+
+    val accent = MaterialTheme.colorScheme.primary
+    val density = LocalDensity.current
+    val ringStroke = remember(density) { Stroke(with(density) { RingStrokeWidth.toPx() }) }
+    val trackStroke = remember(density) { Stroke(with(density) { ProcessingStrokeWidth.toPx() }) }
+    val arcStroke = remember(density) {
+        Stroke(with(density) { ProcessingStrokeWidth.toPx() }, cap = StrokeCap.Round)
+    }
+
+    Spacer(modifier.drawBehind {
+        val micRadius = micSize.toPx() / 2
+        val r = VoicePanelRings
+        when (motion) {
+            MicMotion.Listening -> {
+                val breath = r.breath(cycle.value)
+                val voice = level.value
+                // Under the mic, which hides all but the part outside it
+                drawCircle(
+                    color = accent.copy(alpha = r.glowAlpha(voice)),
+                    radius = micRadius * r.glowRatio(breath, voice)
+                )
+                drawCircle(
+                    color = accent.copy(alpha = r.middleAlpha(breath, voice)),
+                    radius = micRadius * r.MiddleRatio * r.middleScale(breath, voice),
+                    style = ringStroke
+                )
+                drawCircle(
+                    color = accent.copy(alpha = r.OuterAlpha),
+                    radius = micRadius * r.OuterRatio * r.outerScale(voice),
+                    style = ringStroke
+                )
+            }
+
+            MicMotion.Processing -> {
+                val radius = r.processingArcRadius(micSize.value / 2).dp.toPx()
+                drawCircle(
+                    color = accent.copy(alpha = r.ProcessingTrackAlpha),
+                    radius = radius,
+                    style = trackStroke
+                )
+                drawArc(
+                    color = accent,
+                    startAngle = -90f + 360f * cycle.value,
+                    sweepAngle = r.ProcessingSweepDegrees,
+                    useCenter = false,
+                    topLeft = Offset(center.x - radius, center.y - radius),
+                    size = Size(radius * 2, radius * 2),
+                    style = arcStroke
+                )
+            }
+        }
+    })
+}
+
 @Composable
 private fun MicKey(
     phase: VoicePanelPhase,
@@ -809,7 +1008,8 @@ private fun MicKey(
     modifier: Modifier = Modifier
 ) {
     val listening = phase is VoicePanelPhase.Listening
-    val busy = phase == VoicePanelPhase.Loading || phase == VoicePanelPhase.Processing
+    val loading = phase == VoicePanelPhase.Loading
+    val busy = loading || phase == VoicePanelPhase.Processing
 
     val description = stringResource(
         if (listening) R.string.voice_only_panel_finish_dictation
@@ -820,10 +1020,11 @@ private fun MicKey(
         // Not clickable itself: the panel's touch handler presses and taps it (see WindowContents)
         Surface(
             shape = CircleShape,
-            // Listening: a ring around a lighter key with a stop square, like a recorder
-            color = if (listening) MaterialTheme.colorScheme.primaryContainer
+            // Listening (the design's): the key colour with an accent ring and stop square, like
+            // a recorder; the rings around it are drawn by MicRings
+            color = if (listening) LocalKeyboardScheme.current.keyboardContainer
                     else MaterialTheme.colorScheme.primary,
-            contentColor = if (listening) MaterialTheme.colorScheme.onPrimaryContainer
+            contentColor = if (listening) MaterialTheme.colorScheme.primary
                            else MaterialTheme.colorScheme.onPrimary,
             border = if (listening) BorderStroke(ListeningRingWidth, MaterialTheme.colorScheme.primary)
                      else null,
@@ -849,7 +1050,7 @@ private fun MicKey(
                         Modifier
                             .size(size * 0.28f)
                             .background(
-                                MaterialTheme.colorScheme.onPrimaryContainer,
+                                MaterialTheme.colorScheme.primary,
                                 RoundedCornerShape(size * 0.05f)
                             )
                     )
@@ -865,7 +1066,8 @@ private fun MicKey(
             }
         }
 
-        if (busy) {
+        // Processing has its own arc around the mic (MicRings)
+        if (loading) {
             CircularProgressIndicator(
                 color = MaterialTheme.colorScheme.onPrimary,
                 strokeWidth = ListeningRingWidth,
