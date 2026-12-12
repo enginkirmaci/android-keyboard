@@ -326,7 +326,7 @@ Commands used below:
 **Verification:** build; side-by-side with `docs/design/voice-keyboard-concepts/01-solo.html` on the phone
 
 ## Checkpoint 5: Complete
-- [ ] Animation retest on the phone
+- [x] Animation retest on the phone (2026-12-12): close to the HTML
 - [ ] Partial-sight user test
 - [ ] The spec's assumption tests run with a partial-sight user: can they read the field to review? mis-tap count in 5 minutes? state known with sound off? does silence auto-stop cut them off?
 - [ ] Ready for review
