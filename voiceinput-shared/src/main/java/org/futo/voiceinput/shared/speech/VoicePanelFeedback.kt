@@ -17,7 +17,10 @@ enum class VoicePanelCue {
     /** The Undo key took text back. */
     Undone,
 
-    /** The Send key ran the editor action. */
+    /**
+     * The panel sent the message: the Send key, or a dictation that landed with the press Enter
+     * setting on (that one gets this cue instead of [Stopped]).
+     */
     Sent
 }
 

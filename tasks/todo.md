@@ -294,7 +294,7 @@ Commands used below:
 **Verification:** tests for the new cue; phone: dictate and watch and feel the hand-off
 **Files likely touched:** `uix/actions/VoiceOnlyPanel.kt`, `shared/speech/VoicePanelFeedback.kt` + test, maybe `RecognizerView.kt`
 
-### Task 13: "Press Enter when dictation ends" works in the panel
+### Task 13 ✅ (code done 2026-12-12; phone check at Checkpoint 4): "Press Enter when dictation ends" works in the panel
 **Description:** Reverses the earlier "auto-Enter off in the panel" decision. With the setting on, when words land the panel sends through its own Send path, so the Undo anchor, Ready state and a single Sent cue follow.
 **Acceptance criteria:**
 - [ ] Setting on: dictation ends → message sent, one Sent cue, panel Ready

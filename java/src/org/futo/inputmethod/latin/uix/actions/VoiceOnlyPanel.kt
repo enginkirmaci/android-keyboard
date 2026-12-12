@@ -97,6 +97,7 @@ import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.settings.Settings
 import org.futo.inputmethod.latin.uix.Action
 import org.futo.inputmethod.latin.uix.ActionWindow
+import org.futo.inputmethod.latin.uix.AUTO_ENTER_AFTER_DICTATION
 import org.futo.inputmethod.latin.uix.CloseResult
 import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
@@ -179,6 +180,10 @@ private val HintTexts = listOf(
 // again once it has
 private const val SendSettleMs = 250L
 
+// With the press Enter setting on, a landed dictation is sent this long after its text is typed,
+// as the mic window waits before its own Enter (DictationSession.finished)
+private const val AutoSendDelayMs = 100L
+
 /**
  * The voice-only panel ("Solo" design): one large mic in the middle and four round keys in the
  * corners, shown instead of the letter keys. Opened by UixManager.inputStarted when the
@@ -187,7 +192,8 @@ private const val SendSettleMs = 250L
  * The mic dictates: each tap from Ready, Review or Error starts a new [DictationSession], the
  * next tap (or silence) finishes it, and the panel stays open for the next one. The Keyboard key
  * returns to the letter keys. Send runs the app's editor action (or Enter) and is enabled while
- * the field has text and no dictation runs. Emoji opens the emoji window; leaving it by the
+ * the field has text and no dictation runs; with the press Enter setting on, a dictation that
+ * lands words is sent the same way on its own. Emoji opens the emoji window; leaving it by the
  * user's own action reopens this panel (UixManager.closeActionWindow), as a new window in Ready.
  * Undo removes everything entered since the anchor in [VoiceOnlyPanelPersistentState] in one
  * step (see [undoSpan]).
@@ -282,6 +288,15 @@ class VoiceOnlyPanelWindow(
     /** The Send key: the app's editor action, or Enter when the app declares none. */
     private fun send() {
         if (!panelState.value.sendEnabled(fieldHasText.value)) return
+        sendMessage()
+    }
+
+    /**
+     * Sends the message: the Send key, and a landed dictation with the press Enter setting on
+     * (which does not wait for the field read, so an app that hides its text still gets it).
+     */
+    private fun sendMessage() {
+        if (panelState.value.isDictating) return
 
         // No dictation runs here, so no input transaction is open to swallow the Enter key
         if (!manager.sendEditorAction()) {
@@ -354,11 +369,12 @@ class VoiceOnlyPanelWindow(
                     manager = manager,
                     state = voiceState,
                     engine = engine,
-                    // The panel's Send key is the review step; auto-Enter would skip it
+                    // The press Enter setting sends through the panel's own Send (onLanded), so
+                    // the session must not send Enter as well
                     autoEnter = false,
                     callbacks = object : DictationSession.Callbacks {
                         override fun onFinished(committedText: String) {
-                            onSessionEvent(id, VoicePanelEvent.Finished(committedText))
+                            onLanded(id, VoicePanelEvent.Finished(committedText))
                         }
 
                         override fun onRecordingStarted() {
@@ -386,6 +402,36 @@ class VoiceOnlyPanelWindow(
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * The dictation's text is typed (main thread). With the press Enter setting on (read now, so
+     * a change applies to the next dictation) and words typed, the message is sent like the Send
+     * key after the mic window's wait; the panel stays in Processing until then, so neither Send
+     * nor the mic can act in between. The text-landed cue gives way to Send's: one "sent".
+     */
+    private fun onLanded(id: Int, event: VoicePanelEvent.Finished) {
+        val autoSend = context.getSetting(AUTO_ENTER_AFTER_DICTATION)
+        if (session == null || id != sessionId || !panelState.value.autoSends(event, autoSend)) {
+            onSessionEvent(id, event)
+            return
+        }
+
+        // The text is in: a late backend error (a socket closing) must not stop the send, as it
+        // could not before, when Finished closed the session at once
+        statusJob?.cancel()
+        statusJob = null
+
+        manager.getLifecycleScope().launch(Dispatchers.Main) {
+            delay(AutoSendDelayMs)
+            // The window closed meanwhile: no send
+            if (session == null || id != sessionId || !panelState.value.autoSends(event, true)) {
+                onSessionEvent(id, event)
+                return@launch
+            }
+            dispatch(event, quiet = true)
+            sendMessage()
         }
     }
 

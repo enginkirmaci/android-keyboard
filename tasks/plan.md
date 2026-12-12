@@ -88,7 +88,7 @@ Full task bodies (acceptance criteria, verification, files) are in `tasks/todo.m
 - [x] Task 10: Emoji opens a blank list the first time
 - [x] Task 11: Smaller Undo and Send areas; the hint dictates
 - [x] Task 12: Listening animation, a processing state, a cue when recording stops
-- [ ] Task 13: "Press Enter when dictation ends" works in the panel (reverses the earlier auto-Enter-off decision)
+- [x] Task 13: "Press Enter when dictation ends" works in the panel (reverses the earlier auto-Enter-off decision)
 - [ ] Task 14: The QWERTY mic opens the panel already dictating
 
 ### Checkpoint 4: Complete

@@ -29,7 +29,10 @@ sealed interface VoicePanelEvent {
     data object Cancelled : VoicePanelEvent
     data class Failed(val message: String) : VoicePanelEvent
 
-    /** The Send key ran the editor action; the panel starts over for the next message. */
+    /**
+     * The panel sent the message (the Send key, or a dictation landing with the press Enter
+     * setting on); the panel starts over for the next message.
+     */
     data object Sent : VoicePanelEvent
 
     /** The Undo key took back what was entered; the panel starts over. */
@@ -67,6 +70,16 @@ data class VoicePanelState(val phase: VoicePanelPhase = VoicePanelPhase.Ready) {
      * the panel reads the field and passes [fieldHasText]; it is off while a dictation runs.
      */
     fun sendEnabled(fieldHasText: Boolean): Boolean = fieldHasText && !isDictating
+
+    /**
+     * True when [event] should send the message right after it, as the Send key would: the press
+     * Enter setting ([autoSendSetting]) is on and [event] is a running dictation landing words in
+     * the field (it takes the panel to Review). Nothing is sent for a dictation with no words, a
+     * late result, a cancel or a failure.
+     */
+    fun autoSends(event: VoicePanelEvent, autoSendSetting: Boolean): Boolean =
+        autoSendSetting && event is VoicePanelEvent.Finished && isDictating &&
+                on(event).state.phase is VoicePanelPhase.Review
 
     fun on(event: VoicePanelEvent): Step = when (event) {
         VoicePanelEvent.MicTapped -> when (phase) {

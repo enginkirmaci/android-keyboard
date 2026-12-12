@@ -231,6 +231,45 @@ class VoicePanelStateTest {
     }
 
     @Test
+    fun `with auto-send on, a dictation that lands words sends it`() {
+        for (state in listOf(loading, listening, processing)) {
+            assertEquals(true, state.autoSends(Finished("send this please"), autoSendSetting = true))
+        }
+    }
+
+    @Test
+    fun `with auto-send off, a landed dictation waits for the Send key`() {
+        for (state in listOf(loading, listening, processing)) {
+            assertEquals(false, state.autoSends(Finished("send this please"), autoSendSetting = false))
+        }
+    }
+
+    @Test
+    fun `a dictation with no words is never sent`() {
+        assertEquals(false, processing.autoSends(Finished(""), autoSendSetting = true))
+        assertEquals(false, processing.autoSends(Finished("  \n "), autoSendSetting = true))
+        // Punctuation alone is not a word: it lands in Ready, like silence
+        assertEquals(false, processing.autoSends(Finished("?"), autoSendSetting = true))
+    }
+
+    @Test
+    fun `a late finished after the dictation ended is never sent`() {
+        for (state in listOf(ready, review, error)) {
+            assertEquals(false, state.autoSends(Finished("late text"), autoSendSetting = true))
+        }
+    }
+
+    @Test
+    fun `only a finished dictation is sent`() {
+        val others = listOf(MicTapped, RecordingStarted(5), Processing, Cancelled, Failed("network"), Sent, Undone)
+        for (state in listOf(ready, loading, listening, processing, review, error)) {
+            for (event in others) {
+                assertEquals(false, state.autoSends(event, autoSendSetting = true))
+            }
+        }
+    }
+
+    @Test
     fun `words are separated by spaces and newlines`() {
         assertEquals(0, VoicePanelState.wordCount(""))
         assertEquals(0, VoicePanelState.wordCount("   \n\t "))
