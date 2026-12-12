@@ -98,6 +98,7 @@ import org.futo.voiceinput.shared.speech.VoicePanelSizes
 import org.futo.voiceinput.shared.speech.VoicePanelSound
 import org.futo.voiceinput.shared.speech.VoicePanelState
 import org.futo.voiceinput.shared.speech.VoicePanelVibration
+import org.futo.voiceinput.shared.speech.bottomKeyBox
 import org.futo.voiceinput.shared.speech.panelHitTarget
 import org.futo.voiceinput.shared.speech.voicePanelLayout
 import org.futo.voiceinput.shared.speech.undoEnabled
@@ -481,6 +482,7 @@ class VoiceOnlyPanelWindow(
                 PanelHitTarget.TopRight -> emojiEnabled
                 PanelHitTarget.BottomLeft -> undoKeyEnabled
                 PanelHitTarget.BottomRight -> sendEnabled
+                PanelHitTarget.None -> false
             }
         }
 
@@ -533,6 +535,10 @@ class VoiceOnlyPanelWindow(
                 val textRoom = layout.textRoom.dp
                 val currentMicSize by rememberUpdatedState(micSize)
                 val currentKeySize by rememberUpdatedState(keySize)
+                // Where Undo and Send answer to touches, in dp
+                val currentBottomKeys by rememberUpdatedState(
+                    bottomKeyBox(layout, labelHeight = text.labelHeight, hintWidth = text.hintWidth)
+                )
 
                 val corner = CornerLayout(
                     keySize = keySize,
@@ -541,11 +547,12 @@ class VoiceOnlyPanelWindow(
                     labelWidth = layout.labelWidth.dp
                 )
 
-                // One touch handler for the whole panel: each corner key answers to its quarter, the
-                // mic to its circle (see panelHitTarget; the mic is placed in the exact centre below).
-                // The key under the finger shows pressed; it acts on release if the finger is still in
-                // the same target and the key is enabled. Keys reached by accessibility services act
-                // through their own semantics instead.
+                // One touch handler for the whole panel: the top keys answer to their quarter, the
+                // bottom keys to a box around them with a dead gap that does nothing, the mic to its
+                // circle and the rest of the bottom half, hint included (see panelHitTarget; the mic
+                // is placed in the exact centre below). The key under the finger shows pressed; it
+                // acts on release if the finger is still in the same target and the key is enabled.
+                // Keys reached by accessibility services act through their own semantics instead.
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -555,7 +562,8 @@ class VoiceOnlyPanelWindow(
                                 y = position.y,
                                 width = size.width.toFloat(),
                                 height = size.height.toFloat(),
-                                micRadius = currentMicSize.toPx() / 2
+                                micRadius = currentMicSize.toPx() / 2,
+                                bottomKeys = currentBottomKeys.scaled(1.dp.toPx())
                             )
 
                             awaitEachGesture {
@@ -570,6 +578,8 @@ class VoiceOnlyPanelWindow(
                                     PanelHitTarget.TopRight -> emojiPress to currentKeySize
                                     PanelHitTarget.BottomLeft -> undoPress to currentKeySize
                                     PanelHitTarget.BottomRight -> sendPress to currentKeySize
+                                    // Never enabled, so never reached
+                                    PanelHitTarget.None -> return@awaitEachGesture
                                 }
                                 // The ripple starts from the key's centre, wherever the finger is
                                 val press = PressInteraction.Press(
@@ -593,6 +603,7 @@ class VoiceOnlyPanelWindow(
                                         PanelHitTarget.TopRight -> manager.activateAction(EmojiAction)
                                         PanelHitTarget.BottomLeft -> undo()
                                         PanelHitTarget.BottomRight -> send()
+                                        PanelHitTarget.None -> Unit
                                     }
                                 } else {
                                     source.tryEmit(PressInteraction.Cancel(press))
@@ -867,7 +878,8 @@ private fun MicKey(
 /**
  * A corner key with its label, under it or beside it (towards the middle of the panel), placed
  * in the [alignment] corner. Not clickable itself: the panel's touch handler presses it (through
- * [interactionSource]) and runs its action, so it answers to its whole quarter of the panel.
+ * [interactionSource]) and runs its action, so it answers to more than the key (see
+ * panelHitTarget).
  * Accessibility services see one button named by [label] that runs [onAction], or a disabled one.
  *
  * Enabled keys are filled ([accent]: the primary colour, otherwise the key colour). A disabled key

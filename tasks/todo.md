@@ -276,7 +276,7 @@ Commands used below:
 **Verification:** build; on the phone: force-stop the keyboard, open emoji from the panel, then from the action bar
 **Files likely touched:** `uix/actions/EmojiAction.kt`
 
-### Task 11: Smaller Undo and Send areas; the hint dictates
+### Task 11 ✅ (code done 2026-12-12; phone check at Checkpoint 4): Smaller Undo and Send areas; the hint dictates
 **Description:** The top quarters stay whole (Keyboard, Emoji). Undo and Send answer only to a padded box around the key and its label, with a dead gap around it; the rest of the bottom half, the hint included, goes to the mic. Box size is one tunable value taken from `voicePanelLayout`.
 **Acceptance criteria:**
 - [ ] A tap on the hint starts or finishes dictation

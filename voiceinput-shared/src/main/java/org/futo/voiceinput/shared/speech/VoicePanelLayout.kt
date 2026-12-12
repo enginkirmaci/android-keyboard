@@ -62,6 +62,15 @@ object VoicePanelSizes {
 
     /** Between the status line or hint and the top or bottom of the panel. */
     const val EdgeMargin = 4f
+
+    /**
+     * Touch room added on the inner sides of a bottom corner key and its label (see
+     * [bottomKeyBox]). Tunable: only touches change, not what is drawn.
+     */
+    const val BottomKeyPad = 16f
+
+    /** Band around a bottom key's touch box where touches do nothing (see [panelHitTarget]). */
+    const val BottomKeyDeadGap = 16f
 }
 
 private data class CornerTier(val key: Float, val inset: Float, val placement: CornerLabelPlacement)
