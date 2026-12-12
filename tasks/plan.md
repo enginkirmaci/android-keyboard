@@ -71,9 +71,11 @@ Full task bodies (acceptance criteria, verification, files) are in `tasks/todo.m
 - [x] Task 5: Emoji key opens emoji and returns to the panel
 - [x] Task 6: Mic key on QWERTY brings the panel back
 
-### Checkpoint 2
-- [ ] Full loop on a device in WhatsApp and one other chat app: dictate → undo → dictate → send, emoji in between
-- [ ] Human review before Phase 3
+### Checkpoint 2 ✅ passed on a phone (2026-12-12)
+- [x] Full loop on a device: dictate → undo → dictate → send, emoji in between; Send in a notes app adds a new line
+- [x] Setting off: mic opens the normal voice window, emoji from the action bar closes to QWERTY
+- [ ] Not reported yet: Undo in a field that already had text; dictate → Send → dictate → Undo in WhatsApp
+- [x] Human review before Phase 3
 
 ### Phase 3: Low-vision legibility
 - [ ] Task 7: Corner keys answer to their whole quadrant

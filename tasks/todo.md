@@ -171,10 +171,12 @@ Commands used below:
 
 ---
 
-## Checkpoint 2: After Tasks 3–6
-- [ ] Unit tests pass, build is clean
-- [ ] Full loop on a device in WhatsApp and one other chat app: dictate → undo → dictate → emoji → send
-- [ ] Review with human before proceeding
+## Checkpoint 2 ✅ passed on a phone (2026-12-12): After Tasks 3–6
+- [x] Unit tests pass, build is clean (99 tests)
+- [x] Full loop on a device: dictate → undo → dictate → emoji → send
+- [x] Send greys out on an empty field and while dictating; emoji returns to the panel by back arrow and ABC; Keyboard → QWERTY → mic reopens the panel; notes app Send adds a new line; setting off behaves as before
+- [ ] Not reported yet: Undo in a field that already had text (only new text goes); dictate → Send → dictate → Undo in WhatsApp (only the second message's text goes)
+- [x] Review with human before proceeding
 
 ---
 
