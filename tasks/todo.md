@@ -251,7 +251,68 @@ Commands used below:
 
 ---
 
-## Checkpoint 3: Complete
+## Checkpoint 3 (phone, 2026-12-12): passed in part
+- [x] Quarter taps hit the right key and ripple; the mic answers only inside its circle
+- [x] Outlined (disabled) Send is easy to tell from enabled Send
+- [x] Eyes closed: dictate → Undo → dictate → Send named from feel and sound
+- [x] Undo in a field that already had text removes only the new text
+- [ ] Send's quarter is too big (accidental Sends) → Task 11
+- [ ] Tapping the hint presses Undo or Send → Task 11
+- [ ] Silence after speaking feels broken; Solo's listening animation is missing → Task 12
+- [ ] Emoji opens a blank list the first time (also on a friend's phone) → Task 10
+- [ ] "Press Enter when dictation ends" does nothing in the panel → Task 13
+- [ ] The QWERTY mic should open the panel already dictating → Task 14
+
+---
+
+## Phase 4: Fixes from the phone test (Checkpoint 3)
+
+### Task 10: Emoji opens a blank list the first time
+**Description:** The first emoji open after the keyboard starts shows a blank list (seen on two phones). Find the cause before fixing: whether the list never loads or loads but doesn't lay out, and whether it also happens from the action bar with voice-only off.
+**Acceptance criteria:**
+- [ ] The first open after a force-stop shows emoji, from the panel and from the action bar
+- [ ] While the list is loading, something visible says so (never a silent blank)
+**Verification:** build; on the phone: force-stop the keyboard, open emoji from the panel, then from the action bar
+**Files likely touched:** `uix/actions/EmojiAction.kt`
+
+### Task 11: Smaller Undo and Send areas; the hint dictates
+**Description:** The top quarters stay whole (Keyboard, Emoji). Undo and Send answer only to a padded box around the key and its label, with a dead gap around it; the rest of the bottom half, the hint included, goes to the mic. Box size is one tunable value taken from `voicePanelLayout`.
+**Acceptance criteria:**
+- [ ] A tap on the hint starts or finishes dictation
+- [ ] Undo and Send fire only inside their box; taps in the gap do nothing
+- [ ] Tests rewritten first for the new rule (top quarters, mic circle, bottom boxes, gap, hint)
+**Verification:** `./gradlew :voiceinput-shared:testDebugUnitTest`; phone: count accidental Sends
+**Files likely touched:** `shared/speech/PanelHitTarget.kt` + test, `uix/actions/VoiceOnlyPanel.kt`
+
+### Task 12: Listening animation, a processing state, a cue when recording stops
+**Description:** Port Solo's listening look (three rings around the mic, the middle one breathing, the mic glowing, the status line fading), driven by the voice level if the recognizer exposes it. Add a distinct visible processing indicator for the wait between speaking and the text landing, and a vibration and sound when recording stops.
+**Acceptance criteria:**
+- [ ] Listening is visibly alive and reacts to speech
+- [ ] Processing looks different from listening and from ready
+- [ ] Recording stopped has its own cue, distinct from the other five
+**Verification:** tests for the new cue; phone: dictate and watch and feel the hand-off
+**Files likely touched:** `uix/actions/VoiceOnlyPanel.kt`, `shared/speech/VoicePanelFeedback.kt` + test, maybe `RecognizerView.kt`
+
+### Task 13: "Press Enter when dictation ends" works in the panel
+**Description:** Reverses the earlier "auto-Enter off in the panel" decision. With the setting on, when words land the panel sends through its own Send path, so the Undo anchor, Ready state and a single Sent cue follow.
+**Acceptance criteria:**
+- [ ] Setting on: dictation ends → message sent, one Sent cue, panel Ready
+- [ ] Setting off: unchanged (text waits for Send)
+- [ ] The normal mic window's auto-Enter is unchanged
+**Verification:** build; phone in WhatsApp and a notes app with the setting on and off
+**Files likely touched:** `uix/actions/VoiceOnlyPanel.kt`
+
+### Task 14: The QWERTY mic opens the panel already dictating
+**Description:** A one-shot flag set only where the mic key resolves to the panel starts a dictation as the panel opens. Auto-open on a field, hide/re-show and the emoji return still open in Ready.
+**Acceptance criteria:**
+- [ ] Keyboard key → QWERTY → mic: panel opens listening
+- [ ] Field focus, re-show and emoji return open in Ready
+**Verification:** build; phone
+**Files likely touched:** `uix/actions/Registry.kt` or `UixManager.kt`, `uix/actions/VoiceOnlyPanel.kt`
+
+---
+
+## Checkpoint 4: Complete
 - [ ] All acceptance criteria met; unit tests pass; build is clean
 - [ ] The spec's assumption tests run with a partial-sight user: can they read the field to review? mis-tap count in 5 minutes? state known with sound off? does silence auto-stop cut them off?
 - [ ] Ready for review

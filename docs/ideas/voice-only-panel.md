@@ -64,7 +64,7 @@ olmadığını gösteriyor.
   - Gönder: otomatik Enter'ın kullandığı editör eylemi.
 - Çeyrek hedefler, etiketler, okunur durum ve ipucu metni, açıkça pasif Gönder.
 - Dört durum için ses ve titreşim.
-- Panel açıkken otomatik Enter kapalı: gözden geçirme adımı Gönder'dir.
+- ~~Panel açıkken otomatik Enter kapalı: gözden geçirme adımı Gönder'dir.~~ **Değişti (2026-12-12):** "Dikte bitince Enter'a bas" ayarı açıksa panel de dikte bitince gönderir.
 
 **Dışında:** aşağıdaki liste.
 

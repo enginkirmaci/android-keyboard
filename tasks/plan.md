@@ -82,10 +82,17 @@ Full task bodies (acceptance criteria, verification, files) are in `tasks/todo.m
 - [x] Task 8: Labels, readable state text, clear disabled Send
 - [x] Task 9: A sound and a vibration for each state
 
-### Checkpoint 3: Complete
-- [ ] All acceptance criteria met
-- [ ] The one-pager's assumption tests run (field readable? mis-taps? state without sound? auto-stop?)
-- [ ] Ready for review
+### Checkpoint 3 (phone, 2026-12-12): passed in part; the rest became Phase 4
+
+### Phase 4: Fixes from the phone test
+- [ ] Task 10: Emoji opens a blank list the first time
+- [ ] Task 11: Smaller Undo and Send areas; the hint dictates
+- [ ] Task 12: Listening animation, a processing state, a cue when recording stops
+- [ ] Task 13: "Press Enter when dictation ends" works in the panel (reverses the earlier auto-Enter-off decision)
+- [ ] Task 14: The QWERTY mic opens the panel already dictating
+
+### Checkpoint 4: Complete
+- [ ] Phone retest of Phase 4, then the partial-sight user test
 
 ## Parallelization
 
