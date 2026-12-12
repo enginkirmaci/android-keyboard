@@ -20,6 +20,8 @@
 
     <!-- For emoji menu action -->
     <string name="action_emoji_title">Emojis</string>
+    <!-- Shown in the emoji window while the emoji list is still being read -->
+    <string name="action_emoji_loading">Loading emojis…</string>
     <!-- Refers to the most recently used emojis -->
     <string name="action_emoji_category_most_recently_used">Recent</string>
     <string name="action_emoji_category_smileys_emotion">Smileys &amp; Emotion</string>

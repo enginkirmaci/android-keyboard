@@ -267,7 +267,8 @@ Commands used below:
 
 ## Phase 4: Fixes from the phone test (Checkpoint 3)
 
-### Task 10: Emoji opens a blank list the first time
+### Task 10 ✅ (code done 2026-12-12; phone check at Checkpoint 4): Emoji opens a blank list the first time
+**Cause:** the emoji window takes its height from the letter keys' measured height, which is never set while the voice-only panel has been showing since the keyboard started; the body was 0 px high under the title bar. Fixed in `LatinIME.getInputViewHeight()` by falling back to the computed keyboard height.
 **Description:** The first emoji open after the keyboard starts shows a blank list (seen on two phones). Find the cause before fixing: whether the list never loads or loads but doesn't lay out, and whether it also happens from the action bar with voice-only off.
 **Acceptance criteria:**
 - [ ] The first open after a force-stop shows emoji, from the panel and from the action bar

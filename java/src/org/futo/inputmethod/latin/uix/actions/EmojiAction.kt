@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -1152,6 +1153,21 @@ class PersistentEmojiState : PersistentActionState {
 }
 
 
+@Composable
+private fun EmojisLoading() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(color = LocalKeyboardScheme.current.onKeyboardContainer)
+            Text(
+                stringResource(R.string.action_emoji_loading),
+                style = Typography.SmallMl,
+                color = LocalKeyboardScheme.current.onKeyboardContainer,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+    }
+}
+
 val EmojiAction = Action(
     icon = R.drawable.smile,
     name = R.string.action_emoji_title,
@@ -1178,7 +1194,11 @@ val EmojiAction = Action(
             @Composable
             override fun WindowContents(keyboardShown: Boolean) {
                 val view = LocalView.current
-                PersistentEmojiState.emojis.value?.let { emojis ->
+                val emojis = PersistentEmojiState.emojis.value
+                if(emojis == null) {
+                    // Still loading: say so rather than show an empty window
+                    EmojisLoading()
+                } else {
                     EmojiGrid(onClick = {
                         if(it.category == "ASCII") {
                             manager.typeTextSurroundedByWhitespace(it.emoji)

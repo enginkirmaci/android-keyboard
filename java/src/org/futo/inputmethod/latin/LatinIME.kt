@@ -556,7 +556,10 @@ class LatinIME : InputMethodServiceCompose(), LatinIMELegacy.SuggestionStripCont
 
     private var inputViewHeight: Int = -1
 
-    fun getInputViewHeight(): Int = inputViewHeight
+    // The letter keys are only measured while shown. When the voice-only panel opens first, they
+    // never are, and a window sized from this (emoji) would be 0 high: use the computed size then
+    fun getInputViewHeight(): Int =
+        inputViewHeight.takeIf { it > 0 } ?: size.value?.height ?: inputViewHeight
     fun getViewHeight(): Int = composeView?.height ?: resources.displayMetrics.heightPixels
     fun getViewWidth(): Int = composeView?.width ?: resources.displayMetrics.widthPixels
 
