@@ -321,7 +321,7 @@ Commands used below:
 - [ ] Listening/processing animation is far behind the HTML design → Task 15
 - [x] Unit tests pass (175); build is clean
 
-### Task 15: Bring the listening and processing animation up to the HTML design
+### Task 15 ✅ (code done 2026-12-12; phone check at Checkpoint 5): Bring the listening and processing animation up to the HTML design
 **Description:** The phone retest found the Compose animation much weaker than Solo's HTML. Match the design's mic fill and depth, ring weight and timing, and easing more closely; keep the voice reaction and a processing look.
 **Verification:** build; side-by-side with `docs/design/voice-keyboard-concepts/01-solo.html` on the phone
 

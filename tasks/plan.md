@@ -92,7 +92,7 @@ Full task bodies (acceptance criteria, verification, files) are in `tasks/todo.m
 - [x] Task 14: The QWERTY mic opens the panel already dictating
 
 ### Checkpoint 4 (phone, 2026-12-12): passed except the animation
-- [ ] Task 15: Bring the listening and processing animation up to the HTML design
+- [x] Task 15: Bring the listening and processing animation up to the HTML design
 
 ### Checkpoint 5: Complete
 - [ ] Animation retest, then the partial-sight user test

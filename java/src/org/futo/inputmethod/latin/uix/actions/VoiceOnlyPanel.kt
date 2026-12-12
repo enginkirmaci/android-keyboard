@@ -8,14 +8,18 @@ import android.os.Vibrator
 import android.view.KeyEvent
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColor
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -34,7 +38,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,7 +50,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -58,11 +61,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -91,7 +103,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.R
 import org.futo.inputmethod.latin.settings.Settings
@@ -126,16 +137,16 @@ import org.futo.voiceinput.shared.speech.undoSpan
 import org.futo.voiceinput.shared.speech.voicePanelFeedback
 
 private val CornerIconSize = 26.dp
-private val ListeningRingWidth = 4.dp
+private val LoadingSpinnerWidth = 4.dp
 
-// The rings around the listening mic and the arc that turns around it while processing
-private val RingStrokeWidth = VoicePanelRings.RingStroke.dp
-private val ProcessingStrokeWidth = VoicePanelRings.ProcessingStroke.dp
+// The mic's border and the highlight along the top of it: the design's 1 px
+private val MicHairline = 1.dp
 
-// The voice level follows speech quickly and settles slowly, so the rings swell with each word
-// instead of flickering with each 100 ms reading
-private const val LevelRiseMs = 90
-private const val LevelFallMs = 350
+// The voice level's springs (no bounce): it rises within about half a second of speech and settles
+// over about a second, so the rings breathe a little deeper while talking instead of twitching
+// with each 100 ms reading
+private const val LevelRiseStiffness = 60f
+private const val LevelFallStiffness = 25f
 
 // The start sound plays as recording begins and can read as speech on some devices (as in
 // AudioRecognizer); the rings only breathe until it is over
@@ -567,13 +578,15 @@ class VoiceOnlyPanelWindow(
         // Off while a dictation runs: opening emoji closes this window, which would cancel it
         val emojiEnabled = !dictating
 
-        // Rings while listening, an arc while processing; still with the system's animations off.
-        // Both are read only while drawing, so they redraw the panel without recomposing it.
+        // The mic's look for the phase, changing smoothly from one to the next; rings while
+        // listening, a comet while processing, still with the system's animations off. All of it
+        // is read only while drawing, so it redraws the panel without recomposing it.
         val animate = remember { animationsEnabled(context) }
-        val motion = micMotion(phase)
-        val cycle = rememberMotionCycle(motion, animate)
+        val look = micLook(phase)
+        val visuals = rememberMicVisuals(look, animate)
+        val cycle = rememberMotionCycle(visuals, animate)
         val level = rememberVoiceLevel(
-            active = motion == MicMotion.Listening && animate,
+            active = look == MicLook.Listening && animate,
             inputLevel = { sessionState.value?.inputLevel ?: 0f }
         )
 
@@ -721,8 +734,8 @@ class VoiceOnlyPanelWindow(
                         }
                 ) {
                     // First, so the keys and the text draw over it; may reach past the panel
-                    MicRings(
-                        motion = motion,
+                    MicBackdrop(
+                        visuals = visuals,
                         micSize = micSize,
                         cycle = cycle,
                         level = level,
@@ -767,6 +780,7 @@ class VoiceOnlyPanelWindow(
                     // In the exact centre: panelHitTarget assumes it
                     MicKey(
                         phase = phase,
+                        visuals = visuals,
                         size = micSize,
                         onAction = { dispatch(VoicePanelEvent.MicTapped) },
                         interactionSource = micPress,
@@ -929,19 +943,150 @@ private fun elapsedSince(startedAtMs: Long): String {
     return VoicePanelState.formatElapsed(now - startedAtMs)
 }
 
-/** What moves around the mic: rings while listening, a turning arc while processing. */
-private enum class MicMotion(val periodMs: Int) {
-    Listening(VoicePanelRings.BreathPeriodMs),
-    Processing(VoicePanelRings.SpinPeriodMs)
+/**
+ * How the mic is drawn: the design's is-ready (also Loading and Error), is-listening and is-review
+ * looks, and Processing (not in the design), which keeps the listening mic, quieter.
+ */
+private enum class MicLook { Ready, Listening, Processing, Review }
+
+private fun micLook(phase: VoicePanelPhase): MicLook = when (phase) {
+    VoicePanelPhase.Ready, VoicePanelPhase.Loading, is VoicePanelPhase.Error -> MicLook.Ready
+    is VoicePanelPhase.Listening -> MicLook.Listening
+    VoicePanelPhase.Processing -> MicLook.Processing
+    is VoicePanelPhase.Review -> MicLook.Review
 }
 
-/** Loading keeps its spinner inside the mic; the other phases are still. */
-private fun micMotion(phase: VoicePanelPhase): MicMotion? = when (phase) {
-    is VoicePanelPhase.Listening -> MicMotion.Listening
-    VoicePanelPhase.Processing -> MicMotion.Processing
-    VoicePanelPhase.Ready, VoicePanelPhase.Loading, is VoicePanelPhase.Review,
-    is VoicePanelPhase.Error -> null
+/** The mic's colours in one look: a vertical gradient fill, a hairline border and the icon. */
+private data class MicColors(
+    val top: Color,
+    val mid: Color,
+    val bottom: Color,
+    val border: Color,
+    val icon: Color,
+    /** The white inset highlight along the top edge (the design's inset 0 1px 0). */
+    val highlight: Float
+)
+
+/** [color] moved [fraction] of the way to [towards], keeping [color]'s own alpha. */
+private fun shade(color: Color, towards: Color, fraction: Float): Color =
+    lerp(color, towards.copy(alpha = color.alpha), fraction)
+
+/**
+ * The design's mic colours, taken from the keyboard theme so light themes work too: the accent is
+ * the scheme's primary (#AAC8F9 in the design) with lighter and darker tints computed from it; the
+ * dark listening and review fills are the corner keys' colour, lit at the top, and that colour
+ * moved towards the keyboard background.
+ */
+@Composable
+private fun micColors(look: MicLook): MicColors {
+    val accent = MaterialTheme.colorScheme.primary
+    val scheme = LocalKeyboardScheme.current
+    val key = scheme.keyboardContainer
+    val onKey = scheme.onKeyboardContainer
+    val r = VoicePanelRings
+
+    return when (look) {
+        // linear-gradient(180deg, accent-hi 0%, accent 58%, accent-lo 100%); a white hairline and
+        // highlight; the icon in ink
+        MicLook.Ready -> MicColors(
+            top = shade(accent, Color.White, r.AccentHiTint),
+            mid = accent,
+            bottom = shade(accent, Color.Black, r.AccentLoShade),
+            border = Color.White.copy(alpha = 0.3f),
+            icon = MaterialTheme.colorScheme.onPrimary,
+            highlight = 0.5f
+        )
+
+        // linear-gradient(180deg, #24272C, #1D2024): the key colour, a touch lighter at the top
+        // and darker at the foot; an accent hairline and the icon in the accent colour
+        MicLook.Listening, MicLook.Processing -> {
+            val top = shade(key, onKey, 0.03f)
+            val bottom = shade(key, Color.Black, 0.08f)
+            val processing = look == MicLook.Processing
+            MicColors(
+                top = top,
+                mid = lerp(top, bottom, r.AccentMidStop),
+                bottom = bottom,
+                border = accent.copy(alpha = if (processing) 0.2f else 0.34f),
+                icon = if (processing) accent.copy(alpha = 0.5f) else accent,
+                highlight = 0.06f
+            )
+        }
+
+        // linear-gradient(180deg, #1D2024, #191C20): between the key and the panel; a faint
+        // hairline in the text colour (white .07) and a muted icon (#9AA0A8)
+        MicLook.Review -> {
+            val background = scheme.keyboardSurface
+            val top = shade(key, background, 0.25f)
+            val bottom = shade(key, background, 0.5f)
+            MicColors(
+                top = top,
+                mid = lerp(top, bottom, r.AccentMidStop),
+                bottom = bottom,
+                border = onKey.copy(alpha = 0.07f),
+                icon = lerp(onKey, top, 0.34f),
+                highlight = 0f
+            )
+        }
+    }
 }
+
+/**
+ * The mic's look as it changes from one state to the next, and how strongly each part of the
+ * backdrop shows (0 to 1): the ready shadow and halo, the listening shadow, the listening rings,
+ * the processing comet. Read while drawing, except the icon colour.
+ */
+private class MicVisuals(
+    val fillTop: State<Color>,
+    val fillMid: State<Color>,
+    val fillBottom: State<Color>,
+    val border: State<Color>,
+    val icon: State<Color>,
+    val highlight: State<Float>,
+    val readyShadow: State<Float>,
+    val listeningShadow: State<Float>,
+    val rings: State<Float>,
+    val comet: State<Float>
+)
+
+/** One transition between looks, in the design's easing; at once with animations off. */
+@Composable
+private fun rememberMicVisuals(look: MicLook, animate: Boolean): MicVisuals {
+    val transition = updateTransition(look, label = "micLook")
+    val colors = MicLook.entries.associateWith { micColors(it) }
+
+    @Composable
+    fun color(label: String, of: (MicColors) -> Color) = transition.animateColor(
+        transitionSpec = { if (animate) tween(VoicePanelRings.StateChangeMs, easing = PanelEase) else snap() },
+        label = label
+    ) { of(colors.getValue(it)) }
+
+    @Composable
+    fun amount(label: String, of: (MicLook) -> Float) = transition.animateFloat(
+        transitionSpec = { if (animate) tween(VoicePanelRings.StateChangeMs, easing = PanelEase) else snap() },
+        label = label
+    ) { of(it) }
+
+    return MicVisuals(
+        fillTop = color("fillTop") { it.top },
+        fillMid = color("fillMid") { it.mid },
+        fillBottom = color("fillBottom") { it.bottom },
+        border = color("border") { it.border },
+        icon = color("icon") { it.icon },
+        highlight = amount("highlight") { colors.getValue(it).highlight },
+        readyShadow = amount("readyShadow") { if (it == MicLook.Ready) 1f else 0f },
+        listeningShadow = amount("listeningShadow") {
+            if (it == MicLook.Listening || it == MicLook.Processing) 1f else 0f
+        },
+        rings = amount("rings") { if (it == MicLook.Listening) 1f else 0f },
+        comet = amount("comet") { if (it == MicLook.Processing) 1f else 0f }
+    )
+}
+
+/** The design's --ease, cubic-bezier(.22,.61,.36,1). */
+private val PanelEase = CubicBezierEasing(
+    VoicePanelRings.EaseX1, VoicePanelRings.EaseY1, VoicePanelRings.EaseX2, VoicePanelRings.EaseY2
+)
 
 /** False when the system's animator duration scale is 0 ("Remove animations"). */
 private fun animationsEnabled(context: Context): Boolean = android.provider.Settings.Global.getFloat(
@@ -951,116 +1096,180 @@ private fun animationsEnabled(context: Context): Boolean = android.provider.Sett
 ) > 0f
 
 /**
- * 0 to 1 over [motion]'s period, repeating: one infinite transition, only while there is motion.
- * Without motion, or with [animate] off, it stays 0 (rings at rest, arc at the top).
+ * 0 to 1 over one breath, repeating, linear (the breath and the comet ease it themselves): one
+ * infinite transition, running while the rings or the comet show (fading out included, so neither
+ * jumps), and kept across Listening -> Processing. Otherwise, or with [animate] off, it stays 0
+ * (rings at rest, comet at the top).
  */
 @Composable
-private fun rememberMotionCycle(motion: MicMotion?, animate: Boolean): State<Float> {
+private fun rememberMotionCycle(visuals: MicVisuals, animate: Boolean): State<Float> {
     val still = remember { mutableFloatStateOf(0f) }
-    return if (motion != null && animate) {
-        key(motion) {
-            rememberInfiniteTransition(label = "micMotion").animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(tween(motion.periodMs, easing = LinearEasing)),
-                label = "micCycle"
-            )
-        }
-    } else still
+    val moving by remember(visuals.rings, visuals.comet) {
+        derivedStateOf { visuals.rings.value > 0f || visuals.comet.value > 0f }
+    }
+    if (!moving || !animate) return still
+    return rememberInfiniteTransition(label = "micMotion").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(VoicePanelRings.BreathPeriodMs, easing = LinearEasing)),
+        label = "micCycle"
+    )
 }
 
 /**
- * The microphone level for the rings, 0 to 1 (see [VoicePanelRings.voiceLevel]), smoothed: it
- * rises quickly and falls slowly. 0 while not [active].
+ * The microphone level for the rings, 0 to 1 (see [VoicePanelRings.voiceLevel]), smoothed by a
+ * critically damped spring that keeps its speed each time a new reading (every 100 ms) retargets
+ * it, so the rings swell and settle instead of twitching. Back to 0 while not [active].
  */
 @Composable
 private fun rememberVoiceLevel(active: Boolean, inputLevel: () -> Float): State<Float> {
     val level = remember { Animatable(0f) }
     val currentInput by rememberUpdatedState(inputLevel)
     LaunchedEffect(active) {
-        level.snapTo(0f)
-        if (!active) return@LaunchedEffect
+        if (!active) {
+            level.animateTo(0f, spring(Spring.DampingRatioNoBouncy, LevelFallStiffness))
+            return@LaunchedEffect
+        }
         delay(StartSoundMs)
-        snapshotFlow { VoicePanelRings.voiceLevel(currentInput()) }.collectLatest { target ->
-            val ms = if (target > level.value) LevelRiseMs else LevelFallMs
-            level.animateTo(target, tween(ms, easing = LinearOutSlowInEasing))
+        snapshotFlow { VoicePanelRings.voiceLevel(currentInput()) }.collect { target ->
+            // A new animation takes over from the running one with its current velocity
+            launch {
+                val stiffness = if (target > level.value) LevelRiseStiffness else LevelFallStiffness
+                level.animateTo(target, spring(Spring.DampingRatioNoBouncy, stiffness))
+            }
         }
     }
     return level.asState()
 }
 
 /**
- * Around the mic (centred in [modifier]'s bounds, as the mic is in the panel). Listening: the
- * design's rings, the middle one breathing, all of them swelling with the voice [level], and a
- * glow just outside the mic. Processing: a faint track with an arc turning on it. Reads [cycle]
- * and [level] only while drawing.
+ * Behind the mic (centred in [modifier]'s bounds, as the mic is in the panel), as the design's
+ * box-shadows and rings: the soft drop shadow and the faint accent halo (Ready), the deeper
+ * listening shadow, and while listening the rings (hairlines, the middle one breathing and both
+ * swelling a little with the voice [level]) and micPulse's soft ring just outside the mic. While
+ * processing, a hairline comet with a fading tail turns close around the mic on a faint track.
+ * Nothing is drawn inside the mic, which may be translucent in some themes. Brushes, strokes and
+ * the mic's outline are made once per size; [cycle], [level] and [visuals] are read only while
+ * drawing.
  */
 @Composable
-private fun MicRings(
-    motion: MicMotion?,
+private fun MicBackdrop(
+    visuals: MicVisuals,
     micSize: Dp,
     cycle: State<Float>,
     level: State<Float>,
     modifier: Modifier
 ) {
-    if (motion == null) return
-
     val accent = MaterialTheme.colorScheme.primary
-    val density = LocalDensity.current
-    val ringStroke = remember(density) { Stroke(with(density) { RingStrokeWidth.toPx() }) }
-    val trackStroke = remember(density) { Stroke(with(density) { ProcessingStrokeWidth.toPx() }) }
-    val arcStroke = remember(density) {
-        Stroke(with(density) { ProcessingStrokeWidth.toPx() }, cap = StrokeCap.Round)
-    }
 
-    Spacer(modifier.drawBehind {
-        val micRadius = micSize.toPx() / 2
+    Spacer(modifier.drawWithCache {
         val r = VoicePanelRings
-        when (motion) {
-            MicMotion.Listening -> {
-                val breath = r.breath(cycle.value)
-                val voice = level.value
-                // Under the mic, which hides all but the part outside it
-                drawCircle(
-                    color = accent.copy(alpha = r.glowAlpha(voice)),
-                    radius = micRadius * r.glowRatio(breath, voice)
-                )
-                drawCircle(
-                    color = accent.copy(alpha = r.middleAlpha(breath, voice)),
-                    radius = micRadius * r.MiddleRatio * r.middleScale(breath, voice),
-                    style = ringStroke
-                )
-                drawCircle(
-                    color = accent.copy(alpha = r.OuterAlpha),
-                    radius = micRadius * r.OuterRatio * r.outerScale(voice),
-                    style = ringStroke
-                )
-            }
+        val center = size.center
+        val micRadius = micSize.toPx() / 2
 
-            MicMotion.Processing -> {
-                val radius = r.processingArcRadius(micSize.value / 2).dp.toPx()
-                drawCircle(
-                    color = accent.copy(alpha = r.ProcessingTrackAlpha),
-                    radius = radius,
-                    style = trackStroke
-                )
-                drawArc(
-                    color = accent,
-                    startAngle = -90f + 360f * cycle.value,
-                    sweepAngle = r.ProcessingSweepDegrees,
-                    useCenter = false,
-                    topLeft = Offset(center.x - radius, center.y - radius),
-                    size = Size(radius * 2, radius * 2),
-                    style = arcStroke
-                )
+        fun shadow(shadow: VoicePanelRings.Shadow, color: Color): Pair<Brush, Float> {
+            val extent = r.shadowExtent(shadow.blur) * micRadius
+            val stops = r.shadowStops(shadow.blur)
+                .map { (at, alpha) -> at to color.copy(alpha = alpha) }
+                .toTypedArray()
+            val brush = Brush.radialGradient(
+                *stops,
+                center = center + Offset(0f, shadow.offsetY * micRadius),
+                radius = extent
+            )
+            return brush to extent
+        }
+
+        val (readyShadow, readyExtent) = shadow(r.ReadyShadow, Color.Black)
+        val readyCenter = center + Offset(0f, r.ReadyShadow.offsetY * micRadius)
+        val (listeningShadow, listeningExtent) = shadow(r.ListeningShadow, Color.Black)
+        val listeningCenter = center + Offset(0f, r.ListeningShadow.offsetY * micRadius)
+        val (halo, haloExtent) = shadow(r.ReadyHalo, accent)
+
+        val ringStroke = Stroke(r.RingStroke.dp.toPx())
+
+        // The comet: a sweep from clear to the accent, ending at its head at 0 degrees (3 o'clock)
+        // and rotated into place; its head is a dot that covers the sweep's seam
+        val cometRadius = r.processingArcRadius(micSize.value / 2).dp.toPx()
+        val cometStroke = Stroke(r.ProcessingStroke.dp.toPx())
+        val tailStart = 1f - r.CometTailDegrees / 360f
+        val comet = Brush.sweepGradient(
+            // Clear in the accent colour, so the tail never passes through a darker shade
+            0f to accent.copy(alpha = 0f),
+            tailStart to accent.copy(alpha = 0f),
+            (tailStart + 1f) / 2f to accent.copy(alpha = 0.25f),
+            1f to accent,
+            center = center
+        )
+        val cometHead = Offset(center.x + cometRadius, center.y)
+        val cometHeadRadius = r.ProcessingStroke.dp.toPx()
+
+        val mic = Path().apply { addOval(Rect(center, micRadius)) }
+
+        onDrawBehind {
+            clipPath(mic, ClipOp.Difference) {
+                // Box-shadows, under the rings as the mic's own shadow is over them in the design
+                val ready = visuals.readyShadow.value
+                if (ready > 0f) {
+                    drawCircle(readyShadow, readyExtent, readyCenter, alpha = r.ReadyShadow.alpha * ready)
+                    drawCircle(halo, haloExtent, center, alpha = r.ReadyHalo.alpha * ready)
+                }
+                val listening = visuals.listeningShadow.value
+                if (listening > 0f) {
+                    drawCircle(
+                        listeningShadow, listeningExtent, listeningCenter,
+                        alpha = r.ListeningShadow.alpha * listening
+                    )
+                }
+
+                val rings = visuals.rings.value
+                if (rings > 0f) {
+                    val breath = r.breath(cycle.value)
+                    val voice = level.value
+                    // micPulse: a solid ring just outside the mic (the mic hides the rest)
+                    drawCircle(
+                        color = accent.copy(alpha = r.pulseAlpha(breath) * rings),
+                        radius = micRadius * (1f + r.pulseSpread(breath, voice))
+                    )
+                    drawCircle(
+                        color = accent.copy(alpha = r.middleAlpha(breath, voice) * rings),
+                        radius = micRadius * r.MiddleRatio * r.middleScale(breath, voice),
+                        style = ringStroke
+                    )
+                    drawCircle(
+                        color = accent.copy(alpha = r.OuterAlpha * rings),
+                        radius = micRadius * r.OuterRatio * r.outerScale(voice),
+                        style = ringStroke
+                    )
+                }
+
+                val processing = visuals.comet.value
+                if (processing > 0f) {
+                    drawCircle(
+                        color = accent.copy(alpha = r.CometTrackAlpha * processing),
+                        radius = cometRadius,
+                        style = ringStroke
+                    )
+                    rotate(r.cometAngle(cycle.value), center) {
+                        drawCircle(comet, cometRadius, center, alpha = processing, style = cometStroke)
+                        drawCircle(accent, cometHeadRadius, cometHead, alpha = processing)
+                    }
+                }
             }
         }
     })
 }
 
+/**
+ * The mic: the design's disc, a vertical gradient with a hairline border and a white highlight
+ * along the inside of its top edge, its colours following [visuals]. The icon is the mic in every
+ * state (listening too, in the accent colour); a spinner shows while the recognizer loads. The
+ * shadow, halo and rings are drawn by [MicBackdrop].
+ */
 @Composable
 private fun MicKey(
     phase: VoicePanelPhase,
+    visuals: MicVisuals,
     size: Dp,
     onAction: () -> Unit,
     interactionSource: MutableInteractionSource,
@@ -1068,25 +1277,22 @@ private fun MicKey(
 ) {
     val listening = phase is VoicePanelPhase.Listening
     val loading = phase == VoicePanelPhase.Loading
-    val busy = loading || phase == VoicePanelPhase.Processing
 
     val description = stringResource(
         if (listening) R.string.voice_only_panel_finish_dictation
         else R.string.voice_only_panel_start_dictation
     )
 
+    // In the icon's colour, read as it is drawn: a new ripple each time the colour changed would
+    // drop the one in flight (a tap in Review changes the look as it lands)
+    val ripple = remember(visuals.icon) {
+        ripple(color = ColorProducer { visuals.icon.value.copy(alpha = 1f) })
+    }
+
     Box(contentAlignment = Alignment.Center, modifier = modifier.size(size)) {
         // Not clickable itself: the panel's touch handler presses and taps it (see WindowContents)
-        Surface(
-            shape = CircleShape,
-            // Listening (the design's): the key colour with an accent ring and stop square, like
-            // a recorder; the rings around it are drawn by MicRings
-            color = if (listening) LocalKeyboardScheme.current.keyboardContainer
-                    else MaterialTheme.colorScheme.primary,
-            contentColor = if (listening) MaterialTheme.colorScheme.primary
-                           else MaterialTheme.colorScheme.onPrimary,
-            border = if (listening) BorderStroke(ListeningRingWidth, MaterialTheme.colorScheme.primary)
-                     else null,
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(size)
                 .semantics(mergeDescendants = true) {
@@ -1097,39 +1303,54 @@ private fun MicKey(
                         true
                     }
                 }
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .indication(interactionSource, ripple())
-            ) {
-                if (listening) {
-                    Box(
-                        Modifier
-                            .size(size * 0.28f)
-                            .background(
-                                MaterialTheme.colorScheme.primary,
-                                RoundedCornerShape(size * 0.05f)
-                            )
+                // The fill: rebuilt only while its colours change from one look to the next
+                .drawWithCache {
+                    val fill = Brush.verticalGradient(
+                        0f to visuals.fillTop.value,
+                        VoicePanelRings.AccentMidStop to visuals.fillMid.value,
+                        1f to visuals.fillBottom.value
                     )
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.mic_fill),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(size * 0.36f)
-                            .alpha(if (busy) 0.5f else 1.0f)
-                    )
+                    onDrawBehind { drawCircle(fill) }
                 }
-            }
+                // The inset highlight (inside the border: the disc less itself moved down by the
+                // hairline) and the border over it
+                .drawWithCache {
+                    val hairline = MicHairline.toPx()
+                    val center = this.size.center
+                    val radius = this.size.minDimension / 2
+                    val inner = radius - hairline
+                    val highlight = Path().apply {
+                        op(
+                            Path().apply { addOval(Rect(center, inner)) },
+                            Path().apply { addOval(Rect(center + Offset(0f, hairline), inner)) },
+                            PathOperation.Difference
+                        )
+                    }
+                    val border = Stroke(hairline)
+                    onDrawBehind {
+                        val glint = visuals.highlight.value
+                        if (glint > 0f) drawPath(highlight, Color.White, alpha = glint)
+                        drawCircle(visuals.border.value, radius - hairline / 2, style = border)
+                    }
+                }
+                .clip(CircleShape)
+                .indication(interactionSource, ripple)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.mic_fill),
+                contentDescription = null,
+                tint = visuals.icon.value,
+                modifier = Modifier
+                    .size(size * 0.36f)
+                    .alpha(if (loading) 0.5f else 1.0f)
+            )
         }
 
-        // Processing has its own arc around the mic (MicRings)
+        // Processing has its own comet around the mic (MicBackdrop)
         if (loading) {
             CircularProgressIndicator(
                 color = MaterialTheme.colorScheme.onPrimary,
-                strokeWidth = ListeningRingWidth,
+                strokeWidth = LoadingSpinnerWidth,
                 modifier = Modifier.size(size * 0.7f)
             )
         }
