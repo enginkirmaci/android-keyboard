@@ -2,7 +2,8 @@ name: Build APK
 
 # Every push (any branch or tag) builds an installable APK and uploads it as a
 # workflow artifact. In addition:
-#   * a push to the default branch refreshes the rolling "Latest build" release
+#   * a push to the default branch publishes a pre-release of its own, tagged
+#     with the build's version (for example 0.1.30-55-g6482f57c3)
 #   * a push of any tag publishes a release for that tag
 # Use the "Run workflow" button to build on demand.
 on:
@@ -12,9 +13,11 @@ on:
 permissions:
   contents: write
 
-# A newer push to the same ref cancels the previous, outdated build.
+# On other branches a newer push cancels the previous, outdated build. On the
+# default branch every pushed commit gets its own group, so none of them is
+# cancelled and each one publishes its pre-release.
 concurrency:
-  group: build-apk-${{ github.ref }}
+  group: build-apk-${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.sha || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -22,17 +25,12 @@ env:
   ANDROID_BUILD_TOOLS: "35.0.0"
   NDK_VERSION: "28.2.13676358"
   CMAKE_VERSION: "3.22.1"
-  # Tag of the rolling release that always carries the newest default-branch APK.
-  ROLLING_RELEASE_TAG: latest-build
 
 jobs:
   build:
     name: Unstable APK
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    # The rolling release moves this tag, so a push of it must not start
-    # a build of its own.
-    if: github.ref_name != 'latest-build'
 
     steps:
       - name: Check out repository and submodules
@@ -97,7 +95,9 @@ jobs:
 
       - name: Compute version
         run: |
-          VERSION_NAME="$(git describe --tags --always --dirty 2> /dev/null || echo 0.0.0)"
+          # Only version tags (0.1.30, 0.1.30-rc1, ...) count: other tags, such
+          # as a tag named after a branch, would give versions like "name-11-g…".
+          VERSION_NAME="$(git describe --tags --match '[0-9]*' --always --dirty 2> /dev/null || echo 0.0.0)"
           VERSION_CODE="$(git rev-list --first-parent --count HEAD 2> /dev/null || echo 1)"
           # Artifact names may only contain a safe subset of characters.
           SAFE_NAME="$(printf '%s' "$VERSION_NAME" | tr -c 'A-Za-z0-9._-' '-')"
@@ -172,34 +172,36 @@ jobs:
           fi
           echo "Release: $(gh release view "$GITHUB_REF_NAME" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Refresh rolling "Latest build" release
+      - name: Publish pre-release for this commit
         if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # Keep the rolling tag on the commit that produced this APK.
-          git tag -f "$ROLLING_RELEASE_TAG" "$GITHUB_SHA"
-          git push --force origin "refs/tags/$ROLLING_RELEASE_TAG"
-
-          NOTES="Automated build of $VERSION_NAME (version code $VERSION_CODE) from commit ${GITHUB_SHA:0:7}."
-
-          if gh release view "$ROLLING_RELEASE_TAG" > /dev/null 2>&1; then
-            gh release upload "$ROLLING_RELEASE_TAG" "dist/$APK_NAME" --clobber
-            gh release edit "$ROLLING_RELEASE_TAG" --title "Latest build" --notes "$NOTES"
+          # The version names the commit (it ends in -g<sha>), so it is a tag
+          # of its own. A tag created with the workflow token does not start
+          # another workflow run.
+          TAG="$VERSION_NAME"
+          case "$TAG" in
+            *-g*) ;;
+            *)
+              # The commit carries a version tag itself: the build of that
+              # tag publishes the proper release.
+              echo "Commit is tagged $TAG; its tag build publishes the release."
+              exit 0
+              ;;
+          esac
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # A re-run of the same commit replaces the APK.
+            gh release upload "$TAG" "dist/$APK_NAME" --clobber
           else
-            gh release create "$ROLLING_RELEASE_TAG" "dist/$APK_NAME" \
-              --title "Latest build" \
+            SUBJECT="$(git log -1 --format=%s "$GITHUB_SHA")"
+            NOTES="$(printf 'Automated build of `%s` (version code %s) from commit %s:\n\n%s' \
+              "$VERSION_NAME" "$VERSION_CODE" "$GITHUB_SHA" "$SUBJECT")"
+            gh release create "$TAG" "dist/$APK_NAME" \
+              --target "$GITHUB_SHA" \
+              --title "$VERSION_NAME" \
               --notes "$NOTES" \
-              --verify-tag
+              --prerelease
           fi
-
-          # Drop APKs of earlier builds so the release only holds the newest one.
-          gh release view "$ROLLING_RELEASE_TAG" --json assets --jq '.assets[].name' |
-            while read -r asset; do
-              if [ "$asset" != "$APK_NAME" ]; then
-                gh release delete-asset "$ROLLING_RELEASE_TAG" "$asset" --yes || true
-              fi
-            done
-
-          echo "Release: $(gh release view "$ROLLING_RELEASE_TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Release: $(gh release view "$TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"
