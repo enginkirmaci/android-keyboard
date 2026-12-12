@@ -182,17 +182,17 @@ Commands used below:
 
 ## Phase 3: Low-vision legibility
 
-### Task 7: Corner keys answer to their whole quadrant
+### Task 7 ✅ (code done 2026-12-12; phone check at Checkpoint 3): Corner keys answer to their whole quadrant
 
 **Description:** Add the pure `panelHitTarget(x, y, width, height, micRadius)` in `voiceinput-shared` and replace per-key click handlers with one pointer handler over the panel that routes taps through it. The mic circle wins over the quadrants.
 
 **Acceptance criteria:**
 - [ ] A tap anywhere in a quarter of the panel (outside the mic circle) triggers that corner's action.
 - [ ] A tap inside the mic circle always goes to the mic, including near quadrant borders.
-- [ ] Unit tests cover the four corners, the centre, each border line and the mic edge.
+- [x] Unit tests cover the four corners, the centre, each border line and the mic edge.
 
 **Verification:**
-- [ ] Tests pass: `./gradlew :voiceinput-shared:testDebugUnitTest`
+- [x] Tests pass: `./gradlew :voiceinput-shared:testDebugUnitTest`
 - [ ] Manual check: tap near the middle of each quadrant edge and just outside the mic
 
 **Dependencies:** Tasks 3–5

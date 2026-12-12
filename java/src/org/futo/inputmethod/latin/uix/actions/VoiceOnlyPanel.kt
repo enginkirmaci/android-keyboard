@@ -5,6 +5,12 @@ import android.view.KeyEvent
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -21,28 +27,38 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -54,11 +70,13 @@ import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
 import org.futo.inputmethod.latin.uix.LocalKeyboardScheme
 import org.futo.inputmethod.latin.uix.PersistentActionState
 import org.futo.voiceinput.shared.speech.BackendError
+import org.futo.voiceinput.shared.speech.PanelHitTarget
 import org.futo.voiceinput.shared.speech.UndoSpan
 import org.futo.voiceinput.shared.speech.VoicePanelEffect
 import org.futo.voiceinput.shared.speech.VoicePanelEvent
 import org.futo.voiceinput.shared.speech.VoicePanelPhase
 import org.futo.voiceinput.shared.speech.VoicePanelState
+import org.futo.voiceinput.shared.speech.panelHitTarget
 import org.futo.voiceinput.shared.speech.undoEnabled
 import org.futo.voiceinput.shared.speech.undoSpan
 
@@ -351,6 +369,26 @@ class VoiceOnlyPanelWindow(
             lastDictationKnown = undoState.lastDictationKnown
         )
 
+        // Off while a dictation runs: opening emoji closes this window, which would cancel it
+        val emojiEnabled = !dictating
+
+        // Each key's pressed look, driven by the panel's touch handler below
+        val keyboardPress = remember { MutableInteractionSource() }
+        val emojiPress = remember { MutableInteractionSource() }
+        val undoPress = remember { MutableInteractionSource() }
+        val sendPress = remember { MutableInteractionSource() }
+        val micPress = remember { MutableInteractionSource() }
+
+        // The touch handler outlives compositions; it reads the current values through these
+        val keyEnabled by rememberUpdatedState { target: PanelHitTarget ->
+            when (target) {
+                PanelHitTarget.Mic, PanelHitTarget.TopLeft -> true
+                PanelHitTarget.TopRight -> emojiEnabled
+                PanelHitTarget.BottomLeft -> undoKeyEnabled
+                PanelHitTarget.BottomRight -> sendEnabled
+            }
+        }
+
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // Sized from the panel height so the mic still fits between the corner keys on a
             // short keyboard
@@ -360,67 +398,132 @@ class VoiceOnlyPanelWindow(
             // The text runs between the corner keys
             val textWidth = (maxWidth - (CornerKeySize + CornerInset * 2) * 2)
                 .coerceAtLeast(micSize)
+            val currentMicSize by rememberUpdatedState(micSize)
 
-            CornerKey(
-                icon = R.drawable.keyboard,
-                description = stringResource(R.string.voice_only_panel_switch_to_keyboard),
-                onClick = { manager.closeActionWindow() },
-                modifier = Modifier.align(Alignment.TopStart)
-            )
+            // One touch handler for the whole panel: each corner key answers to its quarter, the
+            // mic to its circle (see panelHitTarget; the column below keeps the mic centred). The
+            // key under the finger shows pressed; it acts on release if the finger is still in
+            // the same target and the key is enabled. Keys reached by accessibility services act
+            // through their own semantics instead.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        fun hit(position: Offset) = panelHitTarget(
+                            x = position.x,
+                            y = position.y,
+                            width = size.width.toFloat(),
+                            height = size.height.toFloat(),
+                            micRadius = currentMicSize.toPx() / 2
+                        )
 
-            // Off while a dictation runs: opening emoji closes this window, which would cancel it
-            CornerKey(
-                icon = R.drawable.smile,
-                description = stringResource(R.string.voice_only_panel_emoji),
-                onClick = { manager.activateAction(EmojiAction) },
-                enabled = !dictating,
-                modifier = Modifier.align(Alignment.TopEnd)
-            )
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val target = hit(down.position)
+                            if (!keyEnabled(target)) return@awaitEachGesture
+                            down.consume()
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.align(Alignment.Center)
+                            val (source, keySize) = when (target) {
+                                PanelHitTarget.Mic -> micPress to currentMicSize
+                                PanelHitTarget.TopLeft -> keyboardPress to CornerKeySize
+                                PanelHitTarget.TopRight -> emojiPress to CornerKeySize
+                                PanelHitTarget.BottomLeft -> undoPress to CornerKeySize
+                                PanelHitTarget.BottomRight -> sendPress to CornerKeySize
+                            }
+                            // The ripple starts from the key's centre, wherever the finger is
+                            val press = PressInteraction.Press(
+                                Offset(keySize.toPx() / 2, keySize.toPx() / 2)
+                            )
+                            source.tryEmit(press)
+
+                            val up = try {
+                                waitForUpOrCancellation()
+                            } catch (e: CancellationException) {
+                                source.tryEmit(PressInteraction.Cancel(press))
+                                throw e
+                            }
+
+                            if (up != null && hit(up.position) == target && keyEnabled(target)) {
+                                up.consume()
+                                source.tryEmit(PressInteraction.Release(press))
+                                when (target) {
+                                    PanelHitTarget.Mic -> dispatch(VoicePanelEvent.MicTapped)
+                                    PanelHitTarget.TopLeft -> manager.closeActionWindow()
+                                    PanelHitTarget.TopRight -> manager.activateAction(EmojiAction)
+                                    PanelHitTarget.BottomLeft -> undo()
+                                    PanelHitTarget.BottomRight -> send()
+                                }
+                            } else {
+                                source.tryEmit(PressInteraction.Cancel(press))
+                            }
+                        }
+                    }
             ) {
-                Box(
-                    contentAlignment = Alignment.BottomCenter,
-                    modifier = Modifier.width(textWidth).height(textSlotHeight)
-                ) {
-                    StatusLine(phase)
-                }
-
-                Spacer(Modifier.height(TextGap))
-
-                MicKey(
-                    phase = phase,
-                    size = micSize,
-                    onClick = { dispatch(VoicePanelEvent.MicTapped) }
+                CornerKey(
+                    icon = R.drawable.keyboard,
+                    description = stringResource(R.string.voice_only_panel_switch_to_keyboard),
+                    onAction = { manager.closeActionWindow() },
+                    interactionSource = keyboardPress,
+                    modifier = Modifier.align(Alignment.TopStart)
                 )
 
-                Spacer(Modifier.height(TextGap))
+                CornerKey(
+                    icon = R.drawable.smile,
+                    description = stringResource(R.string.voice_only_panel_emoji),
+                    onAction = { manager.activateAction(EmojiAction) },
+                    interactionSource = emojiPress,
+                    enabled = emojiEnabled,
+                    modifier = Modifier.align(Alignment.TopEnd)
+                )
 
-                Box(
-                    contentAlignment = Alignment.TopCenter,
-                    modifier = Modifier.width(textWidth).height(textSlotHeight)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.align(Alignment.Center)
                 ) {
-                    HintLine(phase)
+                    Box(
+                        contentAlignment = Alignment.BottomCenter,
+                        modifier = Modifier.width(textWidth).height(textSlotHeight)
+                    ) {
+                        StatusLine(phase)
+                    }
+
+                    Spacer(Modifier.height(TextGap))
+
+                    MicKey(
+                        phase = phase,
+                        size = micSize,
+                        onAction = { dispatch(VoicePanelEvent.MicTapped) },
+                        interactionSource = micPress
+                    )
+
+                    Spacer(Modifier.height(TextGap))
+
+                    Box(
+                        contentAlignment = Alignment.TopCenter,
+                        modifier = Modifier.width(textWidth).height(textSlotHeight)
+                    ) {
+                        HintLine(phase)
+                    }
                 }
+
+                CornerKey(
+                    icon = R.drawable.undo,
+                    description = stringResource(R.string.voice_only_panel_undo),
+                    onAction = { undo() },
+                    interactionSource = undoPress,
+                    enabled = undoKeyEnabled,
+                    modifier = Modifier.align(Alignment.BottomStart)
+                )
+
+                CornerKey(
+                    icon = R.drawable.send,
+                    description = stringResource(R.string.voice_only_panel_send),
+                    onAction = { send() },
+                    interactionSource = sendPress,
+                    enabled = sendEnabled,
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                )
             }
-
-            CornerKey(
-                icon = R.drawable.undo,
-                description = stringResource(R.string.voice_only_panel_undo),
-                onClick = { undo() },
-                enabled = undoKeyEnabled,
-                modifier = Modifier.align(Alignment.BottomStart)
-            )
-
-            CornerKey(
-                icon = R.drawable.send,
-                description = stringResource(R.string.voice_only_panel_send),
-                onClick = { send() },
-                enabled = sendEnabled,
-                modifier = Modifier.align(Alignment.BottomEnd)
-            )
         }
     }
 
@@ -507,7 +610,12 @@ private fun elapsedSince(startedAtMs: Long): String {
 }
 
 @Composable
-private fun MicKey(phase: VoicePanelPhase, size: Dp, onClick: () -> Unit) {
+private fun MicKey(
+    phase: VoicePanelPhase,
+    size: Dp,
+    onAction: () -> Unit,
+    interactionSource: MutableInteractionSource
+) {
     val listening = phase is VoicePanelPhase.Listening
     val busy = phase == VoicePanelPhase.Loading || phase == VoicePanelPhase.Processing
 
@@ -517,8 +625,8 @@ private fun MicKey(phase: VoicePanelPhase, size: Dp, onClick: () -> Unit) {
     )
 
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size)) {
+        // Not clickable itself: the panel's touch handler presses and taps it (see WindowContents)
         Surface(
-            onClick = onClick,
             shape = CircleShape,
             // Listening: a ring around a lighter key with a stop square, like a recorder
             color = if (listening) MaterialTheme.colorScheme.primaryContainer
@@ -529,9 +637,21 @@ private fun MicKey(phase: VoicePanelPhase, size: Dp, onClick: () -> Unit) {
                      else null,
             modifier = Modifier
                 .size(size)
-                .semantics { contentDescription = description }
+                .semantics(mergeDescendants = true) {
+                    contentDescription = description
+                    role = Role.Button
+                    onClick {
+                        onAction()
+                        true
+                    }
+                }
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .indication(interactionSource, ripple())
+            ) {
                 if (listening) {
                     Box(
                         Modifier
@@ -567,14 +687,16 @@ private fun MicKey(phase: VoicePanelPhase, size: Dp, onClick: () -> Unit) {
 private fun CornerKey(
     @DrawableRes icon: Int,
     description: String,
-    onClick: () -> Unit,
+    onAction: () -> Unit,
+    interactionSource: MutableInteractionSource,
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
     RoundKey(
         icon = icon,
         description = description,
-        onClick = onClick,
+        onAction = onAction,
+        interactionSource = interactionSource,
         enabled = enabled,
         size = CornerKeySize,
         iconSize = CornerIconSize,
@@ -584,11 +706,17 @@ private fun CornerKey(
     )
 }
 
+/**
+ * A round key that is not clickable itself: the panel's touch handler presses it (through
+ * [interactionSource]) and runs its action, so it answers to its whole quarter of the panel.
+ * Accessibility services see a button that runs [onAction], or a disabled one.
+ */
 @Composable
 private fun RoundKey(
     @DrawableRes icon: Int,
     description: String,
-    onClick: () -> Unit,
+    onAction: () -> Unit,
+    interactionSource: MutableInteractionSource,
     size: Dp,
     iconSize: Dp,
     color: Color,
@@ -599,14 +727,26 @@ private fun RoundKey(
     // A disabled key ignores taps and is announced as disabled; it is drawn at reduced contrast
     val alpha = if (enabled) 1.0f else DisabledKeyAlpha
     Surface(
-        onClick = onClick,
-        enabled = enabled,
         shape = CircleShape,
         color = color.copy(alpha = color.alpha * alpha),
         contentColor = contentColor.copy(alpha = contentColor.alpha * alpha),
-        modifier = modifier.size(size)
+        modifier = modifier
+            .size(size)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                onClick {
+                    if (enabled) onAction()
+                    enabled
+                }
+                if (!enabled) disabled()
+            }
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .indication(interactionSource, ripple())
+        ) {
             Icon(
                 painter = painterResource(icon),
                 contentDescription = description,

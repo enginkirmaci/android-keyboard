@@ -78,7 +78,7 @@ Full task bodies (acceptance criteria, verification, files) are in `tasks/todo.m
 - [x] Human review before Phase 3
 
 ### Phase 3: Low-vision legibility
-- [ ] Task 7: Corner keys answer to their whole quadrant
+- [x] Task 7: Corner keys answer to their whole quadrant
 - [ ] Task 8: Labels, readable state text, clear disabled Send
 - [ ] Task 9: A sound and a vibration for each state
 
