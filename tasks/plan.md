@@ -79,7 +79,7 @@ Full task bodies (acceptance criteria, verification, files) are in `tasks/todo.m
 
 ### Phase 3: Low-vision legibility
 - [x] Task 7: Corner keys answer to their whole quadrant
-- [ ] Task 8: Labels, readable state text, clear disabled Send
+- [x] Task 8: Labels, readable state text, clear disabled Send
 - [ ] Task 9: A sound and a vibration for each state
 
 ### Checkpoint 3: Complete

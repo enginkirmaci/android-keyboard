@@ -11,12 +11,13 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,19 +46,26 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -70,27 +79,56 @@ import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
 import org.futo.inputmethod.latin.uix.LocalKeyboardScheme
 import org.futo.inputmethod.latin.uix.PersistentActionState
 import org.futo.voiceinput.shared.speech.BackendError
+import org.futo.voiceinput.shared.speech.CornerLabelPlacement
 import org.futo.voiceinput.shared.speech.PanelHitTarget
 import org.futo.voiceinput.shared.speech.UndoSpan
 import org.futo.voiceinput.shared.speech.VoicePanelEffect
 import org.futo.voiceinput.shared.speech.VoicePanelEvent
 import org.futo.voiceinput.shared.speech.VoicePanelPhase
+import org.futo.voiceinput.shared.speech.VoicePanelSizes
 import org.futo.voiceinput.shared.speech.VoicePanelState
 import org.futo.voiceinput.shared.speech.panelHitTarget
+import org.futo.voiceinput.shared.speech.voicePanelLayout
 import org.futo.voiceinput.shared.speech.undoEnabled
 import org.futo.voiceinput.shared.speech.undoSpan
 
-private val CornerInset = 16.dp
-private val CornerKeySize = 56.dp
 private val CornerIconSize = 26.dp
-
-// Height of the status line above the mic and the hint below it; equal so the mic stays centred
-private val TextSlotMaxHeight = 40.dp
-private val TextGap = 8.dp
 private val ListeningRingWidth = 4.dp
 
-// Disabled corner keys (Send on an empty field) are drawn at this opacity
-private const val DisabledKeyAlpha = 0.38f
+// A disabled corner key is an outline in the text colour instead of a filled key
+private val DisabledKeyBorder = 2.dp
+
+// The text is already large; past this system font scale it would crowd out the mic and keys
+private const val MaxFontScale = 1.3f
+
+private val LabelStyle = TextStyle(
+    fontSize = 15.sp,
+    lineHeight = 20.sp,
+    fontWeight = FontWeight.SemiBold
+)
+
+// Timer and word count; tabular digits so the timer does not shift as it ticks
+private val StatusStyle = TextStyle(
+    fontSize = 20.sp,
+    lineHeight = 26.sp,
+    fontWeight = FontWeight.SemiBold,
+    fontFeatureSettings = "tnum"
+)
+
+// The hint, the error message, and the status line when it is too wide for StatusStyle
+private val HintStyle = TextStyle(
+    fontSize = 17.sp,
+    lineHeight = 22.sp,
+    fontWeight = FontWeight.Medium
+)
+
+private val HintTexts = listOf(
+    R.string.voice_only_panel_hint_tap_to_speak,
+    R.string.voice_only_panel_hint_starting,
+    R.string.voice_only_panel_hint_tap_to_finish,
+    R.string.voice_only_panel_hint_processing,
+    R.string.voice_only_panel_hint_done
+)
 
 // The app handles the editor action (and clears its field) after Send returns; read the field
 // again once it has
@@ -389,140 +427,197 @@ class VoiceOnlyPanelWindow(
             }
         }
 
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            // Sized from the panel height so the mic still fits between the corner keys on a
-            // short keyboard
-            val micSize = (maxHeight * 0.42f).coerceAtLeast(CornerKeySize)
-            val textSlotHeight = ((maxHeight - micSize) / 2 - TextGap)
-                .coerceIn(0.dp, TextSlotMaxHeight)
-            // The text runs between the corner keys
-            val textWidth = (maxWidth - (CornerKeySize + CornerInset * 2) * 2)
-                .coerceAtLeast(micSize)
-            val currentMicSize by rememberUpdatedState(micSize)
+        val keyboardLabel = stringResource(R.string.voice_only_panel_keyboard)
+        val emojiLabel = stringResource(R.string.voice_only_panel_emoji)
+        val undoLabel = stringResource(R.string.voice_only_panel_undo)
+        val sendLabel = stringResource(R.string.voice_only_panel_send)
+        val hintTexts = HintTexts.map { stringResource(it) }
 
-            // One touch handler for the whole panel: each corner key answers to its quarter, the
-            // mic to its circle (see panelHitTarget; the column below keeps the mic centred). The
-            // key under the finger shows pressed; it acts on release if the finger is still in
-            // the same target and the key is enabled. Keys reached by accessibility services act
-            // through their own semantics instead.
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        fun hit(position: Offset) = panelHitTarget(
-                            x = position.x,
-                            y = position.y,
-                            width = size.width.toFloat(),
-                            height = size.height.toFloat(),
-                            micRadius = currentMicSize.toPx() / 2
+        val systemDensity = LocalDensity.current
+        val density = remember(systemDensity) {
+            Density(systemDensity.density, systemDensity.fontScale.coerceAtMost(MaxFontScale))
+        }
+
+        CompositionLocalProvider(LocalDensity provides density) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                // The text as it will be drawn (font scale included), for the layout below. Widths
+                // get 1 dp to spare so rounding never ellipsizes the widest label.
+                val measurer = rememberTextMeasurer()
+                val labels = listOf(keyboardLabel, emojiLabel, undoLabel, sendLabel)
+                val text = remember(density, labels, hintTexts) {
+                    with(density) {
+                        val label = labels.map { measurer.measure(it, LabelStyle, maxLines = 1).size }
+                        val hint = hintTexts.map { measurer.measure(it, HintStyle, maxLines = 1).size }
+                        MeasuredText(
+                            labelWidth = label.maxOf { it.width }.toDp().value + 1f,
+                            labelHeight = label.maxOf { it.height }.toDp().value,
+                            statusHeight = measurer.measure("00:00", StatusStyle, maxLines = 1)
+                                .size.height.toDp().value,
+                            hintHeight = hint.maxOf { it.height }.toDp().value,
+                            hintWidth = hint.maxOf { it.width }.toDp().value + 1f
                         )
+                    }
+                }
 
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            val target = hit(down.position)
-                            if (!keyEnabled(target)) return@awaitEachGesture
-                            down.consume()
+                // Sized from the measured panel so the mic, the text and the corner keys never
+                // overlap on a short keyboard; see voicePanelLayout for what gives way first
+                val layout = voicePanelLayout(
+                    width = maxWidth.value,
+                    height = maxHeight.value,
+                    labelWidth = text.labelWidth,
+                    labelHeight = text.labelHeight,
+                    statusHeight = text.statusHeight,
+                    hintHeight = text.hintHeight,
+                    hintWidth = text.hintWidth
+                )
+                val micSize = layout.micDiameter.dp
+                val keySize = layout.cornerKeySize.dp
+                val textWidth = layout.centerWidth.dp
+                val textRoom = layout.textRoom.dp
+                val currentMicSize by rememberUpdatedState(micSize)
+                val currentKeySize by rememberUpdatedState(keySize)
 
-                            val (source, keySize) = when (target) {
-                                PanelHitTarget.Mic -> micPress to currentMicSize
-                                PanelHitTarget.TopLeft -> keyboardPress to CornerKeySize
-                                PanelHitTarget.TopRight -> emojiPress to CornerKeySize
-                                PanelHitTarget.BottomLeft -> undoPress to CornerKeySize
-                                PanelHitTarget.BottomRight -> sendPress to CornerKeySize
-                            }
-                            // The ripple starts from the key's centre, wherever the finger is
-                            val press = PressInteraction.Press(
-                                Offset(keySize.toPx() / 2, keySize.toPx() / 2)
+                val corner = CornerLayout(
+                    keySize = keySize,
+                    inset = layout.cornerInset.dp,
+                    labelPlacement = layout.labelPlacement,
+                    labelWidth = layout.labelWidth.dp
+                )
+
+                // One touch handler for the whole panel: each corner key answers to its quarter, the
+                // mic to its circle (see panelHitTarget; the mic is placed in the exact centre below).
+                // The key under the finger shows pressed; it acts on release if the finger is still in
+                // the same target and the key is enabled. Keys reached by accessibility services act
+                // through their own semantics instead.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            fun hit(position: Offset) = panelHitTarget(
+                                x = position.x,
+                                y = position.y,
+                                width = size.width.toFloat(),
+                                height = size.height.toFloat(),
+                                micRadius = currentMicSize.toPx() / 2
                             )
-                            source.tryEmit(press)
 
-                            val up = try {
-                                waitForUpOrCancellation()
-                            } catch (e: CancellationException) {
-                                source.tryEmit(PressInteraction.Cancel(press))
-                                throw e
-                            }
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val target = hit(down.position)
+                                if (!keyEnabled(target)) return@awaitEachGesture
+                                down.consume()
 
-                            if (up != null && hit(up.position) == target && keyEnabled(target)) {
-                                up.consume()
-                                source.tryEmit(PressInteraction.Release(press))
-                                when (target) {
-                                    PanelHitTarget.Mic -> dispatch(VoicePanelEvent.MicTapped)
-                                    PanelHitTarget.TopLeft -> manager.closeActionWindow()
-                                    PanelHitTarget.TopRight -> manager.activateAction(EmojiAction)
-                                    PanelHitTarget.BottomLeft -> undo()
-                                    PanelHitTarget.BottomRight -> send()
+                                val (source, keySize) = when (target) {
+                                    PanelHitTarget.Mic -> micPress to currentMicSize
+                                    PanelHitTarget.TopLeft -> keyboardPress to currentKeySize
+                                    PanelHitTarget.TopRight -> emojiPress to currentKeySize
+                                    PanelHitTarget.BottomLeft -> undoPress to currentKeySize
+                                    PanelHitTarget.BottomRight -> sendPress to currentKeySize
                                 }
-                            } else {
-                                source.tryEmit(PressInteraction.Cancel(press))
+                                // The ripple starts from the key's centre, wherever the finger is
+                                val press = PressInteraction.Press(
+                                    Offset(keySize.toPx() / 2, keySize.toPx() / 2)
+                                )
+                                source.tryEmit(press)
+
+                                val up = try {
+                                    waitForUpOrCancellation()
+                                } catch (e: CancellationException) {
+                                    source.tryEmit(PressInteraction.Cancel(press))
+                                    throw e
+                                }
+
+                                if (up != null && hit(up.position) == target && keyEnabled(target)) {
+                                    up.consume()
+                                    source.tryEmit(PressInteraction.Release(press))
+                                    when (target) {
+                                        PanelHitTarget.Mic -> dispatch(VoicePanelEvent.MicTapped)
+                                        PanelHitTarget.TopLeft -> manager.closeActionWindow()
+                                        PanelHitTarget.TopRight -> manager.activateAction(EmojiAction)
+                                        PanelHitTarget.BottomLeft -> undo()
+                                        PanelHitTarget.BottomRight -> send()
+                                    }
+                                } else {
+                                    source.tryEmit(PressInteraction.Cancel(press))
+                                }
                             }
                         }
-                    }
-            ) {
-                CornerKey(
-                    icon = R.drawable.keyboard,
-                    description = stringResource(R.string.voice_only_panel_switch_to_keyboard),
-                    onAction = { manager.closeActionWindow() },
-                    interactionSource = keyboardPress,
-                    modifier = Modifier.align(Alignment.TopStart)
-                )
-
-                CornerKey(
-                    icon = R.drawable.smile,
-                    description = stringResource(R.string.voice_only_panel_emoji),
-                    onAction = { manager.activateAction(EmojiAction) },
-                    interactionSource = emojiPress,
-                    enabled = emojiEnabled,
-                    modifier = Modifier.align(Alignment.TopEnd)
-                )
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.align(Alignment.Center)
                 ) {
-                    Box(
-                        contentAlignment = Alignment.BottomCenter,
-                        modifier = Modifier.width(textWidth).height(textSlotHeight)
-                    ) {
-                        StatusLine(phase)
+                    CornerKey(
+                        icon = R.drawable.keyboard,
+                        label = keyboardLabel,
+                        onAction = { manager.closeActionWindow() },
+                        interactionSource = keyboardPress,
+                        layout = corner,
+                        alignment = Alignment.TopStart
+                    )
+
+                    CornerKey(
+                        icon = R.drawable.smile,
+                        label = emojiLabel,
+                        onAction = { manager.activateAction(EmojiAction) },
+                        interactionSource = emojiPress,
+                        enabled = emojiEnabled,
+                        layout = corner,
+                        alignment = Alignment.TopEnd
+                    )
+
+                    // Status and hint each fill the room between the panel edge and the mic, so they
+                    // never reach the mic or the panel edge, and stay between the corner keys
+                    if (layout.showStatus) {
+                        Box(
+                            contentAlignment = Alignment.BottomCenter,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = VoicePanelSizes.EdgeMargin.dp)
+                                .size(textWidth, textRoom)
+                        ) {
+                            StatusLine(phase, maxWidth = textWidth, room = textRoom)
+                        }
                     }
 
-                    Spacer(Modifier.height(TextGap))
-
+                    // In the exact centre: panelHitTarget assumes it
                     MicKey(
                         phase = phase,
                         size = micSize,
                         onAction = { dispatch(VoicePanelEvent.MicTapped) },
-                        interactionSource = micPress
+                        interactionSource = micPress,
+                        modifier = Modifier.align(Alignment.Center)
                     )
 
-                    Spacer(Modifier.height(TextGap))
-
-                    Box(
-                        contentAlignment = Alignment.TopCenter,
-                        modifier = Modifier.width(textWidth).height(textSlotHeight)
-                    ) {
-                        HintLine(phase)
+                    if (layout.showHint) {
+                        Box(
+                            contentAlignment = Alignment.TopCenter,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = VoicePanelSizes.EdgeMargin.dp)
+                                .size(textWidth, textRoom)
+                        ) {
+                            HintLine(phase, maxLines = layout.hintLines)
+                        }
                     }
+
+                    CornerKey(
+                        icon = R.drawable.undo,
+                        label = undoLabel,
+                        onAction = { undo() },
+                        interactionSource = undoPress,
+                        enabled = undoKeyEnabled,
+                        layout = corner,
+                        alignment = Alignment.BottomStart
+                    )
+
+                    CornerKey(
+                        icon = R.drawable.send,
+                        label = sendLabel,
+                        onAction = { send() },
+                        interactionSource = sendPress,
+                        enabled = sendEnabled,
+                        accent = true,
+                        layout = corner,
+                        alignment = Alignment.BottomEnd
+                    )
                 }
-
-                CornerKey(
-                    icon = R.drawable.undo,
-                    description = stringResource(R.string.voice_only_panel_undo),
-                    onAction = { undo() },
-                    interactionSource = undoPress,
-                    enabled = undoKeyEnabled,
-                    modifier = Modifier.align(Alignment.BottomStart)
-                )
-
-                CornerKey(
-                    icon = R.drawable.send,
-                    description = stringResource(R.string.voice_only_panel_send),
-                    onAction = { send() },
-                    interactionSource = sendPress,
-                    enabled = sendEnabled,
-                    modifier = Modifier.align(Alignment.BottomEnd)
-                )
             }
         }
     }
@@ -543,42 +638,70 @@ private data class UndoField(
     val lastDictationKnown: Boolean = false
 )
 
-/** Above the mic: the timer while listening, the word count in Review, the error message. */
+/** Text sizes measured for [voicePanelLayout], in dp. */
+private data class MeasuredText(
+    val labelWidth: Float,
+    val labelHeight: Float,
+    val statusHeight: Float,
+    val hintHeight: Float,
+    val hintWidth: Float
+)
+
+/** How the corner keys are drawn at the current panel size, from [voicePanelLayout]. */
+private data class CornerLayout(
+    val keySize: Dp,
+    val inset: Dp,
+    val labelPlacement: CornerLabelPlacement,
+    val labelWidth: Dp
+)
+
+/**
+ * Above the mic: the timer while listening, the word count in Review, the error message. A status
+ * wider than [maxWidth] drops to the hint's size; the error takes as many lines as fit [room].
+ */
 @Composable
-private fun StatusLine(phase: VoicePanelPhase) {
-    when (phase) {
-        is VoicePanelPhase.Listening -> Text(
-            text = elapsedSince(phase.startedAtMs),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
+private fun StatusLine(phase: VoicePanelPhase, maxWidth: Dp, room: Dp) {
+    val status = when (phase) {
+        is VoicePanelPhase.Listening -> elapsedSince(phase.startedAtMs)
+        is VoicePanelPhase.Review -> LocalContext.current.resources.getQuantityString(
+            R.plurals.voice_only_panel_word_count, phase.wordCount, phase.wordCount
         )
-
-        is VoicePanelPhase.Review -> Text(
-            text = LocalContext.current.resources.getQuantityString(
-                R.plurals.voice_only_panel_word_count, phase.wordCount, phase.wordCount
-            ),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
-        )
-
-        is VoicePanelPhase.Error -> Text(
-            text = phase.message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        VoicePanelPhase.Ready, VoicePanelPhase.Loading, VoicePanelPhase.Processing -> {}
+        is VoicePanelPhase.Error -> {
+            val lineHeight = with(LocalDensity.current) { HintStyle.lineHeight.toDp() }
+            Text(
+                text = phase.message,
+                style = HintStyle,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+                maxLines = (room / lineHeight).toInt().coerceIn(1, 3),
+                overflow = TextOverflow.Ellipsis
+            )
+            return
+        }
+        VoicePanelPhase.Ready, VoicePanelPhase.Loading, VoicePanelPhase.Processing -> return
     }
+
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val fits = remember(status, density, maxWidth) {
+        with(density) {
+            measurer.measure(status, StatusStyle, maxLines = 1).size.width.toDp() <= maxWidth
+        }
+    }
+
+    Text(
+        text = status,
+        style = if (fits) StatusStyle else HintStyle,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }
 
 /** Below the mic: what a tap does now, or what the panel is waiting for. */
 @Composable
-private fun HintLine(phase: VoicePanelPhase) {
+private fun HintLine(phase: VoicePanelPhase, maxLines: Int) {
     val hint = when (phase) {
         VoicePanelPhase.Ready, is VoicePanelPhase.Error -> R.string.voice_only_panel_hint_tap_to_speak
         VoicePanelPhase.Loading -> R.string.voice_only_panel_hint_starting
@@ -589,10 +712,10 @@ private fun HintLine(phase: VoicePanelPhase) {
 
     Text(
         text = stringResource(hint),
-        style = MaterialTheme.typography.bodyMedium,
+        style = HintStyle,
         color = MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
-        maxLines = 1,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis
     )
 }
@@ -614,7 +737,8 @@ private fun MicKey(
     phase: VoicePanelPhase,
     size: Dp,
     onAction: () -> Unit,
-    interactionSource: MutableInteractionSource
+    interactionSource: MutableInteractionSource,
+    modifier: Modifier = Modifier
 ) {
     val listening = phase is VoicePanelPhase.Listening
     val busy = phase == VoicePanelPhase.Loading || phase == VoicePanelPhase.Processing
@@ -624,7 +748,7 @@ private fun MicKey(
         else R.string.voice_only_panel_start_dictation
     )
 
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size)) {
+    Box(contentAlignment = Alignment.Center, modifier = modifier.size(size)) {
         // Not clickable itself: the panel's touch handler presses and taps it (see WindowContents)
         Surface(
             shape = CircleShape,
@@ -683,75 +807,126 @@ private fun MicKey(
     }
 }
 
-@Composable
-private fun CornerKey(
-    @DrawableRes icon: Int,
-    description: String,
-    onAction: () -> Unit,
-    interactionSource: MutableInteractionSource,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true
-) {
-    RoundKey(
-        icon = icon,
-        description = description,
-        onAction = onAction,
-        interactionSource = interactionSource,
-        enabled = enabled,
-        size = CornerKeySize,
-        iconSize = CornerIconSize,
-        color = LocalKeyboardScheme.current.keyboardContainer,
-        contentColor = LocalKeyboardScheme.current.onKeyboardContainer,
-        modifier = modifier.padding(CornerInset)
-    )
-}
-
 /**
- * A round key that is not clickable itself: the panel's touch handler presses it (through
+ * A corner key with its label, under it or beside it (towards the middle of the panel), placed
+ * in the [alignment] corner. Not clickable itself: the panel's touch handler presses it (through
  * [interactionSource]) and runs its action, so it answers to its whole quarter of the panel.
- * Accessibility services see a button that runs [onAction], or a disabled one.
+ * Accessibility services see one button named by [label] that runs [onAction], or a disabled one.
+ *
+ * Enabled keys are filled ([accent]: the primary colour, otherwise the key colour). A disabled key
+ * is an outline in the text colour with no fill, its icon and label as readable as ever.
  */
 @Composable
-private fun RoundKey(
+private fun BoxScope.CornerKey(
     @DrawableRes icon: Int,
-    description: String,
+    label: String,
     onAction: () -> Unit,
     interactionSource: MutableInteractionSource,
-    size: Dp,
-    iconSize: Dp,
-    color: Color,
-    contentColor: Color,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    layout: CornerLayout,
+    alignment: Alignment,
+    enabled: Boolean = true,
+    accent: Boolean = false
 ) {
-    // A disabled key ignores taps and is announced as disabled; it is drawn at reduced contrast
-    val alpha = if (enabled) 1.0f else DisabledKeyAlpha
-    Surface(
-        shape = CircleShape,
-        color = color.copy(alpha = color.alpha * alpha),
-        contentColor = contentColor.copy(alpha = contentColor.alpha * alpha),
-        modifier = modifier
-            .size(size)
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                onClick {
-                    if (enabled) onAction()
-                    enabled
-                }
-                if (!enabled) disabled()
-            }
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxSize()
-                .indication(interactionSource, ripple())
+    val textColor = MaterialTheme.colorScheme.onSurface
+    val keyColor: Color
+    val iconColor: Color
+    val border: BorderStroke?
+    when {
+        !enabled -> {
+            keyColor = Color.Transparent
+            iconColor = textColor
+            border = BorderStroke(DisabledKeyBorder, textColor)
+        }
+        accent -> {
+            keyColor = MaterialTheme.colorScheme.primary
+            iconColor = MaterialTheme.colorScheme.onPrimary
+            border = null
+        }
+        else -> {
+            keyColor = LocalKeyboardScheme.current.keyboardContainer
+            iconColor = LocalKeyboardScheme.current.onKeyboardContainer
+            border = null
+        }
+    }
+
+    val start = alignment == Alignment.TopStart || alignment == Alignment.BottomStart
+
+    val key = @Composable {
+        Surface(
+            shape = CircleShape,
+            color = keyColor,
+            contentColor = iconColor,
+            border = border,
+            modifier = Modifier.size(layout.keySize)
         ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = description,
-                modifier = Modifier.size(iconSize)
-            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .indication(interactionSource, ripple())
+            ) {
+                Icon(
+                    painter = painterResource(icon),
+                    contentDescription = null,
+                    modifier = Modifier.size(CornerIconSize)
+                )
+            }
+        }
+    }
+
+    val labelText = @Composable {
+        Text(
+            text = label,
+            style = LabelStyle,
+            color = textColor,
+            textAlign = when (layout.labelPlacement) {
+                CornerLabelPlacement.Under -> TextAlign.Center
+                CornerLabelPlacement.Beside -> if (start) TextAlign.Start else TextAlign.End
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            // The key's own description says the same
+            modifier = Modifier
+                .width(layout.labelWidth)
+                .clearAndSetSemantics {}
+        )
+    }
+
+    val modifier = Modifier
+        .align(alignment)
+        .padding(layout.inset)
+        .semantics(mergeDescendants = true) {
+            contentDescription = label
+            role = Role.Button
+            onClick {
+                if (enabled) onAction()
+                enabled
+            }
+            if (!enabled) disabled()
+        }
+
+    when (layout.labelPlacement) {
+        CornerLabelPlacement.Under -> Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(VoicePanelSizes.LabelGap.dp),
+            modifier = modifier
+        ) {
+            key()
+            labelText()
+        }
+
+        CornerLabelPlacement.Beside -> Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(VoicePanelSizes.LabelGap.dp),
+            modifier = modifier
+        ) {
+            if (start) {
+                key()
+                labelText()
+            } else {
+                labelText()
+                key()
+            }
         }
     }
 }

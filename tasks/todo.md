@@ -205,7 +205,7 @@ Commands used below:
 
 ---
 
-### Task 8: Labels, readable state text, clear disabled Send
+### Task 8 ✅ (code done 2026-12-12; phone check at Checkpoint 3): Labels, readable state text, clear disabled Send
 
 **Description:** Add "Keyboard", "Emoji", "Undo", "Send" labels under the corner icons; move the status line (timer / word count) and hint text to the main text colour at a larger size; show disabled Send as an outline with a readable label instead of 30% opacity. Size the mic from the panel height so it fits short keyboards. No new colours.
 
@@ -215,7 +215,7 @@ Commands used below:
 - [ ] Disabled Send is distinguishable from enabled Send without relying on opacity, and its label stays readable.
 
 **Verification:**
-- [ ] Build succeeds: `./gradlew assembleUnstableDebug`
+- [x] Build succeeds: `./gradlew assembleUnstableDebug`
 - [ ] Manual check: screenshot at the smallest and largest keyboard height settings; compare layout with `docs/design/voice-keyboard-concepts/01-solo.html`
 
 **Dependencies:** Task 7

@@ -606,7 +606,7 @@
     <string name="voice_input_settings_voice_only_keyboard">Voice-only keyboard</string>
     <string name="voice_input_settings_voice_only_keyboard_subtitle">Shows one large microphone instead of the letter keys in text fields. Password, number, phone and date fields still get the normal keyboard.</string>
     <string name="action_voice_only_panel_title">Voice-only panel</string>
-    <string name="voice_only_panel_switch_to_keyboard">Switch to keyboard</string>
+    <string name="voice_only_panel_keyboard">Keyboard</string>
     <string name="voice_only_panel_emoji">Emoji</string>
     <string name="voice_only_panel_undo">Undo</string>
     <string name="voice_only_panel_send">Send</string>
