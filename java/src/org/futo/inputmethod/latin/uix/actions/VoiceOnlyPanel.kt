@@ -1,6 +1,10 @@
 package org.futo.inputmethod.latin.uix.actions
 
+import android.content.Context
+import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.view.KeyEvent
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
@@ -72,25 +76,33 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.settings.Settings
 import org.futo.inputmethod.latin.uix.Action
 import org.futo.inputmethod.latin.uix.ActionWindow
 import org.futo.inputmethod.latin.uix.CloseResult
+import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
 import org.futo.inputmethod.latin.uix.LocalKeyboardScheme
 import org.futo.inputmethod.latin.uix.PersistentActionState
+import org.futo.inputmethod.latin.uix.getSetting
 import org.futo.voiceinput.shared.speech.BackendError
 import org.futo.voiceinput.shared.speech.CornerLabelPlacement
 import org.futo.voiceinput.shared.speech.PanelHitTarget
 import org.futo.voiceinput.shared.speech.UndoSpan
+import org.futo.voiceinput.shared.speech.VoicePanelCue
 import org.futo.voiceinput.shared.speech.VoicePanelEffect
 import org.futo.voiceinput.shared.speech.VoicePanelEvent
+import org.futo.voiceinput.shared.speech.VoicePanelFeedback
 import org.futo.voiceinput.shared.speech.VoicePanelPhase
 import org.futo.voiceinput.shared.speech.VoicePanelSizes
+import org.futo.voiceinput.shared.speech.VoicePanelSound
 import org.futo.voiceinput.shared.speech.VoicePanelState
+import org.futo.voiceinput.shared.speech.VoicePanelVibration
 import org.futo.voiceinput.shared.speech.panelHitTarget
 import org.futo.voiceinput.shared.speech.voicePanelLayout
 import org.futo.voiceinput.shared.speech.undoEnabled
 import org.futo.voiceinput.shared.speech.undoSpan
+import org.futo.voiceinput.shared.speech.voicePanelFeedback
 
 private val CornerIconSize = 26.dp
 private val ListeningRingWidth = 4.dp
@@ -185,10 +197,14 @@ class VoiceOnlyPanelWindow(
     private var sessionId = 0
     private var statusJob: Job? = null
 
-    /** Main thread only. */
-    private fun dispatch(event: VoicePanelEvent) {
+    /** Main thread only. [quiet]: an Undo that found nothing to take back gives no feedback. */
+    private fun dispatch(event: VoicePanelEvent, quiet: Boolean = false) {
+        val before = panelState.value.phase
         val step = panelState.value.on(event)
         panelState.value = step.state
+
+        // Before the effect: starting a dictation can dispatch a failure of its own
+        if (!quiet) voicePanelFeedback(before, event, step.state.phase)?.let { feedback(it) }
 
         when (step.effect) {
             VoicePanelEffect.None -> {}
@@ -269,7 +285,7 @@ class VoiceOnlyPanelWindow(
         }
 
         LastDictation.forget()
-        dispatch(VoicePanelEvent.Undone)
+        dispatch(VoicePanelEvent.Undone, quiet = span == UndoSpan.Empty)
         checkField()
 
         // Ctrl+Z reaches the app as a key event, after this read; look again once it has run
@@ -286,9 +302,11 @@ class VoiceOnlyPanelWindow(
         endSession()
 
         when (val engine = chooseDictationEngine(manager)) {
-            is DictationEngine.NoModel -> dispatch(
-                VoicePanelEvent.Failed(failureMessage(DictationFailure.NoModel(engine.locale)))
-            )
+            is DictationEngine.NoModel -> {
+                dispatch(VoicePanelEvent.Failed(failureMessage(DictationFailure.NoModel(engine.locale))))
+                // No session ran to play its cancel sound
+                playSound(VoicePanelSound.Cancel)
+            }
 
             is DictationEngine.Ready -> {
                 val id = ++sessionId
@@ -349,6 +367,45 @@ class VoiceOnlyPanelWindow(
             dispatch(VoicePanelEvent.Failed(failureMessage(status.failure)))
         } else {
             dispatch(event)
+        }
+    }
+
+    /**
+     * A vibration for each cue, a sound where the panel plays one, and an announcement for Send
+     * and Undo. The session plays the start and cancel sounds itself (see [voicePanelFeedback]).
+     */
+    private fun feedback(feedback: VoicePanelFeedback) {
+        vibrate(VoicePanelVibration.pattern(feedback.cue))
+        feedback.sound?.let { playSound(it) }
+        when (feedback.cue) {
+            VoicePanelCue.Sent -> manager.announce(context.getString(R.string.voice_only_panel_announce_sent))
+            VoicePanelCue.Undone -> manager.announce(context.getString(R.string.voice_only_panel_announce_undone))
+            VoicePanelCue.ListeningStarted, VoicePanelCue.Stopped, VoicePanelCue.NothingTyped -> {}
+        }
+    }
+
+    /** With the voice input sound setting on, as for the session's start and cancel sounds. */
+    private fun playSound(sound: VoicePanelSound) {
+        if (!context.getSetting(ENABLE_SOUND)) return
+        val player = voiceState.soundPlayer ?: return
+        when (sound) {
+            VoicePanelSound.Stopped -> player.playStoppedSound()
+            VoicePanelSound.Cancel -> player.playCancelSound()
+            VoicePanelSound.Sent -> player.playSentSound()
+            VoicePanelSound.Undone -> player.playUndoneSound()
+        }
+    }
+
+    /** With the keyboard's vibrate-on-keypress setting on (false without a vibrator). */
+    private fun vibrate(pattern: LongArray) {
+        if (Settings.getInstance().current?.mVibrateOn != true) return
+        @Suppress("DEPRECATION")
+        val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator? ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(pattern, -1)
         }
     }
 

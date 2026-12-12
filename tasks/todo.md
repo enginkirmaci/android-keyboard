@@ -228,7 +228,7 @@ Commands used below:
 
 ---
 
-### Task 9: A sound and a vibration for each state
+### Task 9 ✅ (code done 2026-12-12; phone check at Checkpoint 3): A sound and a vibration for each state
 
 **Description:** Give start listening, stopped, undone and sent each a distinct vibration and sound, using `SoundPlayer` (start/cancel sounds exist; add what is missing) and the vibrator. Sounds follow the existing `ENABLE_SOUND` setting; also announce "Sent" / "Undone" through `manager.announce`.
 
@@ -238,7 +238,7 @@ Commands used below:
 - [ ] Undo and Send are announced for accessibility services.
 
 **Verification:**
-- [ ] Build succeeds: `./gradlew assembleUnstableDebug`
+- [x] Build succeeds: `./gradlew assembleUnstableDebug`
 - [ ] Manual check: eyes closed, run dictate → undo → dictate → send and name each event from feel and sound
 
 **Dependencies:** Tasks 3–4

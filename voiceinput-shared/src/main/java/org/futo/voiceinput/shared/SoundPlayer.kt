@@ -24,9 +24,17 @@ class SoundPlayer(
     private var startSound: Int = -1
     private var cancelSound: Int = -1
 
+    // The voice-only panel's own sounds
+    private var stoppedSound: Int = -1
+    private var sentSound: Int = -1
+    private var undoneSound: Int = -1
+
     init {
         startSound = soundPool.load(this.context, R.raw.start, 0)
         cancelSound = soundPool.load(this.context, R.raw.cancel, 0)
+        stoppedSound = soundPool.load(this.context, R.raw.voice_stopped, 0)
+        sentSound = soundPool.load(this.context, R.raw.voice_sent, 0)
+        undoneSound = soundPool.load(this.context, R.raw.voice_undone, 0)
     }
 
     override fun close() {
@@ -58,5 +66,18 @@ class SoundPlayer(
 
     fun playCancelSound() {
         playSoundOrLoad(cancelSound)
+    }
+
+    /** A dictation finished and its text was typed. */
+    fun playStoppedSound() {
+        playSoundOrLoad(stoppedSound)
+    }
+
+    fun playSentSound() {
+        playSoundOrLoad(sentSound)
+    }
+
+    fun playUndoneSound() {
+        playSoundOrLoad(undoneSound)
     }
 }
