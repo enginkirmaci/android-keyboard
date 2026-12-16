@@ -168,6 +168,11 @@ class BasicThemeProvider(val context: Context, val colorScheme: KeyboardColorSch
     override val themeTypeface: Typeface?
 
     val kdcMatcher = AdvancedThemeMatcher(context, this, colorScheme)
+    var keyLabelSizeScale: Float
+        get() = kdcMatcher.userLabelSizeScale
+        set(value) {
+            kdcMatcher.userLabelSizeScale = value
+        }
     override fun selectKeyDrawingConfiguration(
         keyboard: Keyboard?,
         params: KeyDrawParams,

@@ -97,7 +97,10 @@ import org.futo.inputmethod.latin.settings.toEncodedString
 import org.futo.inputmethod.latin.settings.toLongPressKeyLayoutItems
 import org.futo.inputmethod.latin.uix.AndroidTextInput
 import org.futo.inputmethod.latin.uix.BasicThemeProvider
+import org.futo.inputmethod.latin.uix.KEY_LABEL_SIZE_MAX
+import org.futo.inputmethod.latin.uix.KEY_LABEL_SIZE_MIN
 import org.futo.inputmethod.latin.uix.KeyHintsSetting
+import org.futo.inputmethod.latin.uix.KeyLabelSizeSetting
 import org.futo.inputmethod.latin.uix.LocalKeyboardScheme
 import org.futo.inputmethod.latin.uix.SHOW_EMOJI_SUGGESTIONS
 import org.futo.inputmethod.latin.uix.SettingsKey
@@ -800,6 +803,21 @@ val KeyboardSettingsMenu = UserSettingsMenu(
             style = NavigationItemStyle.Misc,
             navigateTo = "resize",
             icon = R.drawable.maximize
+        ),
+        UserSetting(
+            name = R.string.keyboard_settings_key_text_size,
+            subtitle = R.string.keyboard_settings_key_text_size_subtitle,
+            component = {
+                SettingSlider(
+                    title = stringResource(R.string.keyboard_settings_key_text_size),
+                    setting = KeyLabelSizeSetting,
+                    range = KEY_LABEL_SIZE_MIN..KEY_LABEL_SIZE_MAX,
+                    transform = { it },
+                    indicator = { "${(it * 100.0f).roundToInt()}%" },
+                    subtitle = stringResource(R.string.keyboard_settings_key_text_size_subtitle),
+                    steps = 11
+                )
+            }
         ),
         userSettingToggleSharedPrefs(
             title = R.string.keyboard_settings_show_number_row,

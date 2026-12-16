@@ -11,9 +11,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import org.futo.inputmethod.keyboard.Key
 import org.futo.inputmethod.keyboard.Keyboard
+import org.futo.inputmethod.keyboard.MoreKeysKeyboard
 import org.futo.inputmethod.keyboard.internal.KeyDrawParams
 import org.futo.inputmethod.latin.uix.DynamicThemeProvider
+import org.futo.inputmethod.latin.uix.KeyLabelSizeSetting
 import org.futo.inputmethod.latin.uix.KeyboardColorScheme
+import org.futo.inputmethod.latin.uix.clampKeyLabelSize
+import org.futo.inputmethod.latin.uix.getSettingBlocking
+import org.futo.inputmethod.latin.uix.keyLabelTextSize
 import kotlin.math.roundToInt
 
 data class KeyOutline(
@@ -63,6 +68,10 @@ class AdvancedThemeMatcher(
     val scheme: KeyboardColorScheme
 ) {
     val theme = scheme.extended.advancedThemeOptions
+    var userLabelSizeScale: Float = clampKeyLabelSize(context.getSettingBlocking(KeyLabelSizeSetting))
+        set(value) {
+            field = clampKeyLabelSize(value)
+        }
 
     val backgroundList = theme.keyBackgrounds?.v ?: emptyList()
     val layers = (listOf(0) + backgroundList.map { getLayer(it.qualifiers) })
@@ -163,7 +172,12 @@ class AdvancedThemeMatcher(
         var label: String? = key.labelOverride ?: key.label
         var hintLabel: String? = if(hintIcon == null) key.effectiveHintLabel else null
 
-        val textSize = key.selectTextSize(params).toFloat() * scheme.extended.advancedThemeOptions.textSizeMultiplier
+        val textSize = keyLabelTextSize(
+            baseSize = key.selectTextSize(params).toFloat(),
+            themeScale = scheme.extended.advancedThemeOptions.textSizeMultiplier,
+            userScale = userLabelSizeScale,
+            isPopup = keyboard is MoreKeysKeyboard
+        )
         val hintSize = key.selectHintTextSize(drawableProvider, params).toFloat() * scheme.extended.advancedThemeOptions.hintSizeMultiplier
 
         var textTypeface = drawableProvider.selectKeyTypeface(key.selectTypeface(params))
