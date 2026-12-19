@@ -15,9 +15,14 @@ import org.futo.inputmethod.latin.uix.AUDIO_FOCUS
 import org.futo.inputmethod.latin.uix.CAN_EXPAND_SPACE
 import org.futo.inputmethod.latin.uix.DISALLOW_SYMBOLS
 import org.futo.inputmethod.latin.uix.ELEVENLABS_API_KEY
+import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_NO_VERBATIM
+import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_NUMBERS_FORMAT
+import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_TAG_AUDIO_EVENTS
 import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT
 import org.futo.inputmethod.latin.uix.ELEVENLABS_FILTER_BACKGROUND
 import org.futo.inputmethod.latin.uix.ELEVENLABS_KEEPALIVE_MS
+import org.futo.inputmethod.latin.uix.ELEVENLABS_MODE
+import org.futo.inputmethod.latin.uix.ELEVENLABS_MODE_BATCH
 import org.futo.inputmethod.latin.uix.ELEVENLABS_MODEL
 import org.futo.inputmethod.latin.uix.ELEVENLABS_MULTILANG
 import org.futo.inputmethod.latin.uix.ELEVENLABS_SILENCE_SECS
@@ -43,6 +48,7 @@ import org.futo.voiceinput.shared.RecordingSettings
 import org.futo.voiceinput.shared.elevenlabs.ElevenLabsProtocol
 import org.futo.voiceinput.shared.speech.BackendError
 import org.futo.voiceinput.shared.speech.ElevenLabsBackend
+import org.futo.voiceinput.shared.speech.ElevenLabsBatchBackend
 import org.futo.voiceinput.shared.speech.SentencePeriods
 import org.futo.voiceinput.shared.speech.SpeechBackend
 import org.futo.voiceinput.shared.types.Language
@@ -85,18 +91,27 @@ fun chooseDictationEngine(manager: KeyboardManagerForAction): DictationEngine {
         return DictationEngine.NoModel(locales.firstOrNull() ?: Locale.ROOT)
     } else {
         val backend = if (useCloudEngine) {
-            ElevenLabsBackend(
-                apiKey = context.getSetting(ELEVENLABS_API_KEY),
-                scope = manager.getLifecycleScope(),
-                model = context.getSetting(ELEVENLABS_MODEL),
-                commitStrategy = context.getSetting(ELEVENLABS_COMMIT),
-                silenceThresholdSecs = context.getSetting(ELEVENLABS_SILENCE_SECS)
-                    .toDoubleOrNull() ?: ElevenLabsProtocol.DEFAULT_SILENCE_THRESHOLD_SECS,
-                filterBackgroundAudio = context.getSetting(ELEVENLABS_FILTER_BACKGROUND),
-                multilangMode = context.getSetting(ELEVENLABS_MULTILANG),
-                keepaliveIntervalMs = context.getSetting(ELEVENLABS_KEEPALIVE_MS)
-                    .toLongOrNull() ?: 0L
-            )
+            if (context.getSetting(ELEVENLABS_MODE) == ELEVENLABS_MODE_BATCH) {
+                ElevenLabsBatchBackend(
+                    apiKey = context.getSetting(ELEVENLABS_API_KEY),
+                    noVerbatim = context.getSetting(ELEVENLABS_BATCH_NO_VERBATIM),
+                    numbersFormat = context.getSetting(ELEVENLABS_BATCH_NUMBERS_FORMAT),
+                    tagAudioEvents = context.getSetting(ELEVENLABS_BATCH_TAG_AUDIO_EVENTS),
+                )
+            } else {
+                ElevenLabsBackend(
+                    apiKey = context.getSetting(ELEVENLABS_API_KEY),
+                    scope = manager.getLifecycleScope(),
+                    model = context.getSetting(ELEVENLABS_MODEL),
+                    commitStrategy = context.getSetting(ELEVENLABS_COMMIT),
+                    silenceThresholdSecs = context.getSetting(ELEVENLABS_SILENCE_SECS)
+                        .toDoubleOrNull() ?: ElevenLabsProtocol.DEFAULT_SILENCE_THRESHOLD_SECS,
+                    filterBackgroundAudio = context.getSetting(ELEVENLABS_FILTER_BACKGROUND),
+                    multilangMode = context.getSetting(ELEVENLABS_MULTILANG),
+                    keepaliveIntervalMs = context.getSetting(ELEVENLABS_KEEPALIVE_MS)
+                        .toLongOrNull() ?: 0L
+                )
+            }
         } else {
             null
         }

@@ -56,3 +56,20 @@ kullanımda kapatılabilir; ayar `Ses girişi → Dictation engine → ElevenLab
 - `commit_strategy=turn_prediction` ile sunucu cümle sonunda commit eder; `finish()`
   yine de açık commit gönderir, `commit_throttled` ölümcül değil.
 - Arka plan filtresi çok sessiz konuşanı da düşürebilir; varsayılan kapalı.
+
+## Batch modu
+
+Ayarlar → Ses girişi → ElevenLabs altında **Dictation mode** (Live / Batch) seçilir.
+Batch seçilince kayıt sırasında soket açılmaz; kayıt bittiğinde WAV tek istekte
+`/v1/speech-to-text` Scribe batch ucuna gider (`scribe_v3`, model reddedilirse
+`scribe_v2`). Canlı metin yoktur; transkript hazır olunca bir kez yazılır.
+
+Batch'e özel kontroller yalnız Batch seçiliyken görünür ve varsayılanları
+masaüstüyle aynıdır: `no_verbatim` açık (dolgu/tekrar/yanlış başlangıçlar
+atılır), `numbers_format=digits`, `tag_audio_events` kapalı (metinde
+`[kahkaha]`/`[müzik]` gibi etiketler olmaz). Canlıya özel model, commit,
+silence, keepalive, arka plan filtresi ve çok dilli mod Batch'te gizlenir.
+
+Yerel Whisper zaten kaydın tamamını durduktan sonra işlediği için Batch
+seçeneği ElevenLabs bulut motoruna aittir; yerel motor seçiliyken ayarlarda
+bunu anlatan bir not görünür.

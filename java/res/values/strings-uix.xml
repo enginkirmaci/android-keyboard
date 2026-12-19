@@ -767,4 +767,14 @@ Default is %1$s</string>
     <string name="voice_input_settings_elevenlabs_multilang_subtitle">Follow a speaker who switches language mid-sentence, each language in its own script. Scribe v3 Live only.</string>
     <string name="voice_input_settings_elevenlabs_keepalive">Keepalive</string>
     <string name="voice_input_settings_elevenlabs_keepalive_off">Off</string>
+    <string name="voice_input_settings_elevenlabs_mode">Dictation mode</string>
+    <string name="voice_input_settings_elevenlabs_mode_live">Live</string>
+    <string name="voice_input_settings_elevenlabs_mode_batch">Batch</string>
+    <string name="voice_input_settings_elevenlabs_batch_tip">Batch records the whole take and sends it to ElevenLabs for transcription after you stop. There is no live transcript; the text appears once when it is ready. Removing filler words and writing numbers as digits are on by default; audio-event tags are off.</string>
+    <string name="voice_input_settings_elevenlabs_batch_no_verbatim">Remove filler words</string>
+    <string name="voice_input_settings_elevenlabs_batch_no_verbatim_subtitle">Drop filler words, repetitions and false starts from the transcript. On by default.</string>
+    <string name="voice_input_settings_elevenlabs_batch_numbers_format">Numbers format</string>
+    <string name="voice_input_settings_elevenlabs_batch_tag_audio_events">Tag audio events</string>
+    <string name="voice_input_settings_elevenlabs_batch_tag_audio_events_subtitle">Mark non-speech sounds such as [laughter] or [music] in the transcript. Off by default.</string>
+    <string name="voice_input_settings_engine_offline_batch_tip">On-device dictation records the whole take and transcribes it once after you stop.</string>
 </resources>

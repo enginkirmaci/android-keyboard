@@ -451,6 +451,33 @@ val ELEVENLABS_KEEPALIVE_MS = SettingsKey(
     default = "0"
 )
 
+/** Live streams audio while speaking; batch records the take and transcribes it once at stop. */
+const val ELEVENLABS_MODE_LIVE = "live"
+const val ELEVENLABS_MODE_BATCH = "batch"
+
+val ELEVENLABS_MODE = SettingsKey(
+    key = stringPreferencesKey("elevenLabsMode"),
+    default = ELEVENLABS_MODE_LIVE
+)
+
+/** Batch: omit filler words, repetitions and false starts (`no_verbatim`). On by default. */
+val ELEVENLABS_BATCH_NO_VERBATIM = SettingsKey(
+    key = booleanPreferencesKey("elevenLabsBatchNoVerbatim"),
+    default = true
+)
+
+/** Batch: numbers as digits (default) or words. Scribe v3 only honours it. */
+val ELEVENLABS_BATCH_NUMBERS_FORMAT = SettingsKey(
+    key = stringPreferencesKey("elevenLabsBatchNumbersFormat"),
+    default = "digits"
+)
+
+/** Batch: tag non-speech audio events; off by default so transcripts stay clean. */
+val ELEVENLABS_BATCH_TAG_AUDIO_EVENTS = SettingsKey(
+    key = booleanPreferencesKey("elevenLabsBatchTagAudioEvents"),
+    default = false
+)
+
 val USE_TRANSFORMER_FINETUNING = SettingsKey(
     key = booleanPreferencesKey("useTransformerFinetuning2"),
     default = false

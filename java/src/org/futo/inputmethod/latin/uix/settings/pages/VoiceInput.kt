@@ -23,12 +23,18 @@ import org.futo.inputmethod.latin.uix.CAN_EXPAND_SPACE
 import org.futo.inputmethod.latin.uix.DISALLOW_SYMBOLS
 import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.ELEVENLABS_API_KEY
+import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_NO_VERBATIM
+import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_NUMBERS_FORMAT
+import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_TAG_AUDIO_EVENTS
 import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT
 import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT_MANUAL
 import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT_TURN_PREDICTION
 import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT_VAD
 import org.futo.inputmethod.latin.uix.ELEVENLABS_FILTER_BACKGROUND
 import org.futo.inputmethod.latin.uix.ELEVENLABS_KEEPALIVE_MS
+import org.futo.inputmethod.latin.uix.ELEVENLABS_MODE
+import org.futo.inputmethod.latin.uix.ELEVENLABS_MODE_BATCH
+import org.futo.inputmethod.latin.uix.ELEVENLABS_MODE_LIVE
 import org.futo.inputmethod.latin.uix.ELEVENLABS_MODEL
 import org.futo.inputmethod.latin.uix.ELEVENLABS_MULTILANG
 import org.futo.inputmethod.latin.uix.ELEVENLABS_SILENCE_SECS
@@ -57,6 +63,7 @@ import org.futo.inputmethod.latin.uix.settings.userSettingNavigationItem
 import org.futo.inputmethod.latin.uix.settings.userSettingToggleDataStore
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.voiceinput.shared.elevenlabs.ElevenLabsProtocol
+import org.futo.voiceinput.shared.elevenlabs.ElevenLabsBatchProtocol
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -180,6 +187,8 @@ val VoiceInputMenu = UserSettingsMenu(
                     field = ELEVENLABS_API_KEY
                 )
                 ElevenLabsRecognizerSettings()
+            } else {
+                Tip(stringResource(R.string.voice_input_settings_engine_offline_batch_tip))
             }
         },
 
@@ -300,72 +309,114 @@ val VoiceInputMenu = UserSettingsMenu(
 private fun ElevenLabsRecognizerSettings() {
     val res = LocalResources.current
 
-    val model = useDataStore(ELEVENLABS_MODEL)
+    val mode = useDataStore(ELEVENLABS_MODE)
     DropDownPickerSettingItem(
-        label = stringResource(R.string.voice_input_settings_elevenlabs_model),
-        options = listOf(
-            ElevenLabsProtocol.MODEL_SCRIBE_V3_LIVE,
-            ElevenLabsProtocol.MODEL_SCRIBE_V2_REALTIME
-        ),
-        selection = model.value,
-        onSet = { model.setValue(it) },
-        getDisplayName = { it.removePrefix("scribe_") }
-    )
-
-    val commit = useDataStore(ELEVENLABS_COMMIT)
-    DropDownPickerSettingItem(
-        label = stringResource(R.string.voice_input_settings_elevenlabs_commit),
-        options = listOf(
-            ELEVENLABS_COMMIT_TURN_PREDICTION,
-            ELEVENLABS_COMMIT_VAD,
-            ELEVENLABS_COMMIT_MANUAL
-        ),
-        selection = commit.value,
-        onSet = { commit.setValue(it) },
-        getDisplayName = { it }
-    )
-
-    val silence = useDataStore(ELEVENLABS_SILENCE_SECS)
-    SettingItem(
-        title = stringResource(R.string.voice_input_settings_elevenlabs_silence),
-        content = {
-            SecondsStepper(
-                value = silence.value,
-                onChange = { silence.setValue(it) },
-                fallback = 2.5,
-                min = 0.1,
-                max = 3.0,
-                step = 0.1
+        label = stringResource(R.string.voice_input_settings_elevenlabs_mode),
+        options = listOf(ELEVENLABS_MODE_LIVE, ELEVENLABS_MODE_BATCH),
+        selection = mode.value,
+        onSet = { mode.setValue(it) },
+        getDisplayName = {
+            res.getString(
+                if (it == ELEVENLABS_MODE_BATCH) R.string.voice_input_settings_elevenlabs_mode_batch
+                else R.string.voice_input_settings_elevenlabs_mode_live
             )
         }
     )
 
-    val keepalive = useDataStore(ELEVENLABS_KEEPALIVE_MS)
-    DropDownPickerSettingItem(
-        label = stringResource(R.string.voice_input_settings_elevenlabs_keepalive),
-        options = listOf("0", "1000", "5000", "10000"),
-        selection = keepalive.value,
-        onSet = { keepalive.setValue(it) },
-        getDisplayName = {
-            if (it == "0") {
-                res.getString(R.string.voice_input_settings_elevenlabs_keepalive_off)
-            } else {
-                "${it.toLong() / 1000} s"
+    if (mode.value == ELEVENLABS_MODE_BATCH) {
+        Tip(stringResource(R.string.voice_input_settings_elevenlabs_batch_tip))
+
+        SettingToggleDataStore(
+            title = stringResource(R.string.voice_input_settings_elevenlabs_batch_no_verbatim),
+            subtitle = stringResource(R.string.voice_input_settings_elevenlabs_batch_no_verbatim_subtitle),
+            setting = ELEVENLABS_BATCH_NO_VERBATIM
+        )
+
+        val numbersFormat = useDataStore(ELEVENLABS_BATCH_NUMBERS_FORMAT)
+        DropDownPickerSettingItem(
+            label = stringResource(R.string.voice_input_settings_elevenlabs_batch_numbers_format),
+            options = listOf(
+                ElevenLabsBatchProtocol.NUMBERS_FORMAT_DIGITS,
+                ElevenLabsBatchProtocol.NUMBERS_FORMAT_WORDS
+            ),
+            selection = numbersFormat.value,
+            onSet = { numbersFormat.setValue(it) },
+            getDisplayName = { it }
+        )
+
+        SettingToggleDataStore(
+            title = stringResource(R.string.voice_input_settings_elevenlabs_batch_tag_audio_events),
+            subtitle = stringResource(R.string.voice_input_settings_elevenlabs_batch_tag_audio_events_subtitle),
+            setting = ELEVENLABS_BATCH_TAG_AUDIO_EVENTS
+        )
+    } else {
+        val model = useDataStore(ELEVENLABS_MODEL)
+        DropDownPickerSettingItem(
+            label = stringResource(R.string.voice_input_settings_elevenlabs_model),
+            options = listOf(
+                ElevenLabsProtocol.MODEL_SCRIBE_V3_LIVE,
+                ElevenLabsProtocol.MODEL_SCRIBE_V2_REALTIME
+            ),
+            selection = model.value,
+            onSet = { model.setValue(it) },
+            getDisplayName = { it.removePrefix("scribe_") }
+        )
+
+        val commit = useDataStore(ELEVENLABS_COMMIT)
+        DropDownPickerSettingItem(
+            label = stringResource(R.string.voice_input_settings_elevenlabs_commit),
+            options = listOf(
+                ELEVENLABS_COMMIT_TURN_PREDICTION,
+                ELEVENLABS_COMMIT_VAD,
+                ELEVENLABS_COMMIT_MANUAL
+            ),
+            selection = commit.value,
+            onSet = { commit.setValue(it) },
+            getDisplayName = { it }
+        )
+
+        val silence = useDataStore(ELEVENLABS_SILENCE_SECS)
+        SettingItem(
+            title = stringResource(R.string.voice_input_settings_elevenlabs_silence),
+            content = {
+                SecondsStepper(
+                    value = silence.value,
+                    onChange = { silence.setValue(it) },
+                    fallback = 2.5,
+                    min = 0.1,
+                    max = 3.0,
+                    step = 0.1
+                )
             }
-        }
-    )
+        )
 
-    SettingToggleDataStore(
-        title = stringResource(R.string.voice_input_settings_elevenlabs_filter_background),
-        subtitle = stringResource(R.string.voice_input_settings_elevenlabs_filter_background_subtitle),
-        setting = ELEVENLABS_FILTER_BACKGROUND
-    )
+        val keepalive = useDataStore(ELEVENLABS_KEEPALIVE_MS)
+        DropDownPickerSettingItem(
+            label = stringResource(R.string.voice_input_settings_elevenlabs_keepalive),
+            options = listOf("0", "1000", "5000", "10000"),
+            selection = keepalive.value,
+            onSet = { keepalive.setValue(it) },
+            getDisplayName = {
+                if (it == "0") {
+                    res.getString(R.string.voice_input_settings_elevenlabs_keepalive_off)
+                } else {
+                    "${it.toLong() / 1000} s"
+                }
+            }
+        )
 
-    SettingToggleDataStore(
-        title = stringResource(R.string.voice_input_settings_elevenlabs_multilang),
-        subtitle = stringResource(R.string.voice_input_settings_elevenlabs_multilang_subtitle),
-        setting = ELEVENLABS_MULTILANG
-    )
+        SettingToggleDataStore(
+            title = stringResource(R.string.voice_input_settings_elevenlabs_filter_background),
+            subtitle = stringResource(R.string.voice_input_settings_elevenlabs_filter_background_subtitle),
+            setting = ELEVENLABS_FILTER_BACKGROUND
+        )
+
+        SettingToggleDataStore(
+            title = stringResource(R.string.voice_input_settings_elevenlabs_multilang),
+            subtitle = stringResource(R.string.voice_input_settings_elevenlabs_multilang_subtitle),
+            setting = ELEVENLABS_MULTILANG
+        )
+    }
 }
 
 /** A label with a −/+ pair; both silence settings are stored as text seconds. */
