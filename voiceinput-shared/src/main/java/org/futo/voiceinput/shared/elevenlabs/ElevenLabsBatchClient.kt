@@ -157,9 +157,12 @@ class ElevenLabsBatchClient(
                             ElevenLabsBatchResult.Failed(BackendError.Unknown)
                         )
                     } else {
+                        val cleaned = text.trim().let {
+                            if (noVerbatim) ElevenLabsBatchFillerWords.strip(it) else it
+                        }
                         Attempt.Done(
                             ElevenLabsBatchResult.Text(
-                                text = text.trim(),
+                                text = cleaned,
                                 model = model,
                             )
                         )

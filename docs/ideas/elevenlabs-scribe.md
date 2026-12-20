@@ -66,7 +66,8 @@ Batch seçilince kayıt sırasında soket açılmaz; kayıt bittiğinde WAV tek 
 
 Batch'e özel kontroller yalnız Batch seçiliyken görünür ve varsayılanları
 masaüstüyle aynıdır: `no_verbatim` açık (dolgu/tekrar/yanlış başlangıçlar
-atılır), `numbers_format=digits`, `tag_audio_events` kapalı (metinde
+atılır; modelin bıraktığı `eee` / `ııı` gibi tek başına uzatılmış tereddüt
+sesleri de istemcide temizlenir), `numbers_format=digits`, `tag_audio_events` kapalı (metinde
 `[kahkaha]`/`[müzik]` gibi etiketler olmaz). Canlıya özel model, commit,
 silence, keepalive, arka plan filtresi ve çok dilli mod Batch'te gizlenir.
 

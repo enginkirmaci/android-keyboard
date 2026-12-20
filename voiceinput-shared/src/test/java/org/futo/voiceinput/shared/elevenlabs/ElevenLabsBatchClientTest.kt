@@ -142,4 +142,29 @@ class ElevenLabsBatchClientTest {
             assertEquals(BackendError.Unknown, (result as ElevenLabsBatchResult.Failed).error)
         }
     }
+
+    @Test
+    fun `no_verbatim cleans leftover hesitations and off keeps the raw text`() {
+        val raw = """{"text":"paneli, eee, paneli"}"""
+        withServer(listOf(200 to raw)) { endpoint, _ ->
+            val client = ElevenLabsBatchClient("test-key", endpoint)
+            val result = runBlocking {
+                client.transcribe(wav = byteArrayOf(1), noVerbatim = true)
+            }
+            assertEquals(
+                "paneli, paneli",
+                (result as ElevenLabsBatchResult.Text).text
+            )
+        }
+        withServer(listOf(200 to raw)) { endpoint, _ ->
+            val client = ElevenLabsBatchClient("test-key", endpoint)
+            val result = runBlocking {
+                client.transcribe(wav = byteArrayOf(1), noVerbatim = false)
+            }
+            assertEquals(
+                "paneli, eee, paneli",
+                (result as ElevenLabsBatchResult.Text).text
+            )
+        }
+    }
 }
