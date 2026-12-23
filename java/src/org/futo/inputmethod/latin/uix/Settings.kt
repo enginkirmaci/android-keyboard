@@ -466,6 +466,15 @@ val ELEVENLABS_BATCH_NO_VERBATIM = SettingsKey(
     default = true
 )
 
+/**
+ * Batch: also drop standalone elongated hesitations such as "eee" or "ııı"
+ * from the returned transcript. On by default.
+ */
+val ELEVENLABS_BATCH_REMOVE_HESITATIONS = SettingsKey(
+    key = booleanPreferencesKey("elevenLabsBatchRemoveHesitations"),
+    default = true
+)
+
 /** Batch: numbers as digits (default) or words. Scribe v3 only honours it. */
 val ELEVENLABS_BATCH_NUMBERS_FORMAT = SettingsKey(
     key = stringPreferencesKey("elevenLabsBatchNumbersFormat"),

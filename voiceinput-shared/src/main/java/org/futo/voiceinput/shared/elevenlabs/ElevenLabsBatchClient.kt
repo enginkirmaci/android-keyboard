@@ -64,6 +64,7 @@ class ElevenLabsBatchClient(
         languageCode: String? = null,
         keyterms: List<String> = emptyList(),
         noVerbatim: Boolean = ElevenLabsBatchProtocol.NO_VERBATIM_DEFAULT,
+        removeHesitations: Boolean = ElevenLabsBatchProtocol.REMOVE_HESITATIONS_DEFAULT,
         numbersFormat: String = ElevenLabsBatchProtocol.DEFAULT_NUMBERS_FORMAT,
         tagAudioEvents: Boolean = ElevenLabsBatchProtocol.TAG_AUDIO_EVENTS_DEFAULT,
     ): ElevenLabsBatchResult = withContext(Dispatchers.IO) {
@@ -75,6 +76,7 @@ class ElevenLabsBatchClient(
                 languageCode = languageCode,
                 keyterms = keyterms,
                 noVerbatim = noVerbatim,
+                removeHesitations = removeHesitations,
                 numbersFormat = numbersFormat,
                 tagAudioEvents = tagAudioEvents,
             )
@@ -88,6 +90,7 @@ class ElevenLabsBatchClient(
                     languageCode = languageCode,
                     keyterms = keyterms,
                     noVerbatim = noVerbatim,
+                    removeHesitations = removeHesitations,
                     numbersFormat = numbersFormat,
                     tagAudioEvents = tagAudioEvents,
                 )
@@ -117,6 +120,7 @@ class ElevenLabsBatchClient(
         languageCode: String?,
         keyterms: List<String>,
         noVerbatim: Boolean,
+        removeHesitations: Boolean,
         numbersFormat: String,
         tagAudioEvents: Boolean,
     ): Attempt {
@@ -158,7 +162,11 @@ class ElevenLabsBatchClient(
                         )
                     } else {
                         val cleaned = text.trim().let {
-                            if (noVerbatim) ElevenLabsBatchFillerWords.strip(it) else it
+                            if (noVerbatim && removeHesitations) {
+                                ElevenLabsBatchFillerWords.strip(it)
+                            } else {
+                                it
+                            }
                         }
                         Attempt.Done(
                             ElevenLabsBatchResult.Text(

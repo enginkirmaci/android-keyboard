@@ -17,6 +17,7 @@ import org.futo.inputmethod.latin.uix.DISALLOW_SYMBOLS
 import org.futo.inputmethod.latin.uix.ELEVENLABS_API_KEY
 import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_NO_VERBATIM
 import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_NUMBERS_FORMAT
+import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_REMOVE_HESITATIONS
 import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_TAG_AUDIO_EVENTS
 import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT
 import org.futo.inputmethod.latin.uix.ELEVENLABS_FILTER_BACKGROUND
@@ -95,6 +96,7 @@ fun chooseDictationEngine(manager: KeyboardManagerForAction): DictationEngine {
                 ElevenLabsBatchBackend(
                     apiKey = context.getSetting(ELEVENLABS_API_KEY),
                     noVerbatim = context.getSetting(ELEVENLABS_BATCH_NO_VERBATIM),
+                    removeHesitations = context.getSetting(ELEVENLABS_BATCH_REMOVE_HESITATIONS),
                     numbersFormat = context.getSetting(ELEVENLABS_BATCH_NUMBERS_FORMAT),
                     tagAudioEvents = context.getSetting(ELEVENLABS_BATCH_TAG_AUDIO_EVENTS),
                 )

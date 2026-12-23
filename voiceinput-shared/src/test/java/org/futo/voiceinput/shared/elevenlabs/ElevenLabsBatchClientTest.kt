@@ -167,4 +167,24 @@ class ElevenLabsBatchClientTest {
             )
         }
     }
+
+    @Test
+    fun `turning off hesitation cleanup keeps the elongated sounds`() {
+        val raw = """{"text":"paneli, eee, paneli"}"""
+        withServer(listOf(200 to raw)) { endpoint, captured ->
+            val client = ElevenLabsBatchClient("test-key", endpoint)
+            val result = runBlocking {
+                client.transcribe(
+                    wav = byteArrayOf(1),
+                    noVerbatim = true,
+                    removeHesitations = false,
+                )
+            }
+            assertEquals(
+                "paneli, eee, paneli",
+                (result as ElevenLabsBatchResult.Text).text
+            )
+            assertTrue(hasField(bodyText(captured[0].body), "no_verbatim", "true"))
+        }
+    }
 }

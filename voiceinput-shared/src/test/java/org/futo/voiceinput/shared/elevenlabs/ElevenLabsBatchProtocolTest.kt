@@ -60,6 +60,7 @@ class ElevenLabsBatchProtocolTest {
     @Test
     fun `batch defaults keep filler removal and digits on and audio tags off`() {
         assertTrue(ElevenLabsBatchProtocol.NO_VERBATIM_DEFAULT)
+        assertTrue(ElevenLabsBatchProtocol.REMOVE_HESITATIONS_DEFAULT)
         assertEquals("digits", ElevenLabsBatchProtocol.DEFAULT_NUMBERS_FORMAT)
         assertFalse(ElevenLabsBatchProtocol.TAG_AUDIO_EVENTS_DEFAULT)
     }

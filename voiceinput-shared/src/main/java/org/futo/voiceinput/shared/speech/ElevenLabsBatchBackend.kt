@@ -20,6 +20,7 @@ class ElevenLabsBatchBackend(
     private val apiKey: String,
     private val endpoint: String = ElevenLabsBatchProtocol.DEFAULT_ENDPOINT,
     private val noVerbatim: Boolean = ElevenLabsBatchProtocol.NO_VERBATIM_DEFAULT,
+    private val removeHesitations: Boolean = ElevenLabsBatchProtocol.REMOVE_HESITATIONS_DEFAULT,
     private val numbersFormat: String = ElevenLabsBatchProtocol.DEFAULT_NUMBERS_FORMAT,
     private val tagAudioEvents: Boolean = ElevenLabsBatchProtocol.TAG_AUDIO_EVENTS_DEFAULT,
     private val sampleRate: Int = 16000,
@@ -107,6 +108,7 @@ class ElevenLabsBatchBackend(
                 languageCode = languageCode,
                 keyterms = keyterms,
                 noVerbatim = noVerbatim,
+                removeHesitations = removeHesitations,
                 numbersFormat = numbersFormat,
                 tagAudioEvents = tagAudioEvents,
             )

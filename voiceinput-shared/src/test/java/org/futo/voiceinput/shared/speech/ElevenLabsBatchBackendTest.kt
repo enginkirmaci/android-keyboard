@@ -115,4 +115,19 @@ class ElevenLabsBatchBackendTest {
             assertEquals("uzun", (result as FinishResult.Text).text)
         }
     }
+
+    @Test
+    fun `hesitation cleanup can be turned off for a batch take`() {
+        withServer(listOf(200 to """{"text":"paneli, eee, paneli"}""")) { endpoint, _ ->
+            val backend = ElevenLabsBatchBackend(
+                apiKey = "test-key",
+                endpoint = endpoint,
+                removeHesitations = false,
+            )
+            backend.start(config, RecordingCallbacks())
+            backend.push(FloatArray(16_000) { 0.1f })
+            val result = runBlocking { backend.finish() }
+            assertEquals("paneli, eee, paneli", (result as FinishResult.Text).text)
+        }
+    }
 }

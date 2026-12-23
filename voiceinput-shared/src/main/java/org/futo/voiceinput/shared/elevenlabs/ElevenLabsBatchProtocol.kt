@@ -21,6 +21,13 @@ object ElevenLabsBatchProtocol {
 
     /** The batch benefits are on by default: filler removal and digit numbers. */
     const val NO_VERBATIM_DEFAULT = true
+
+    /**
+     * Also drop standalone elongated hesitations such as "eee" or "ııı" from
+     * the returned transcript. On by default, alongside [NO_VERBATIM_DEFAULT].
+     */
+    const val REMOVE_HESITATIONS_DEFAULT = true
+
     const val DEFAULT_NUMBERS_FORMAT = "digits"
     const val NUMBERS_FORMAT_DIGITS = "digits"
     const val NUMBERS_FORMAT_WORDS = "words"

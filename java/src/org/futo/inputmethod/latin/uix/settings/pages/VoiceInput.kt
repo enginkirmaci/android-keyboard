@@ -25,6 +25,7 @@ import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.ELEVENLABS_API_KEY
 import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_NO_VERBATIM
 import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_NUMBERS_FORMAT
+import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_REMOVE_HESITATIONS
 import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_TAG_AUDIO_EVENTS
 import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT
 import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT_MANUAL
@@ -330,6 +331,12 @@ private fun ElevenLabsRecognizerSettings() {
             title = stringResource(R.string.voice_input_settings_elevenlabs_batch_no_verbatim),
             subtitle = stringResource(R.string.voice_input_settings_elevenlabs_batch_no_verbatim_subtitle),
             setting = ELEVENLABS_BATCH_NO_VERBATIM
+        )
+
+        SettingToggleDataStore(
+            title = stringResource(R.string.voice_input_settings_elevenlabs_batch_remove_hesitations),
+            subtitle = stringResource(R.string.voice_input_settings_elevenlabs_batch_remove_hesitations_subtitle),
+            setting = ELEVENLABS_BATCH_REMOVE_HESITATIONS
         )
 
         val numbersFormat = useDataStore(ELEVENLABS_BATCH_NUMBERS_FORMAT)

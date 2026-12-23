@@ -770,9 +770,11 @@ Default is %1$s</string>
     <string name="voice_input_settings_elevenlabs_mode">Dictation mode</string>
     <string name="voice_input_settings_elevenlabs_mode_live">Live</string>
     <string name="voice_input_settings_elevenlabs_mode_batch">Batch</string>
-    <string name="voice_input_settings_elevenlabs_batch_tip">Batch records the whole take and sends it to ElevenLabs for transcription after you stop. There is no live transcript; the text appears once when it is ready. Removing filler words and writing numbers as digits are on by default; audio-event tags are off.</string>
+    <string name="voice_input_settings_elevenlabs_batch_tip">Batch records the whole take and sends it to ElevenLabs for transcription after you stop. There is no live transcript; the text appears once when it is ready. Removing filler words and hesitation sounds, and writing numbers as digits, are on by default; audio-event tags are off.</string>
     <string name="voice_input_settings_elevenlabs_batch_no_verbatim">Remove filler words</string>
     <string name="voice_input_settings_elevenlabs_batch_no_verbatim_subtitle">Drop filler words, repetitions and false starts from the transcript. On by default.</string>
+    <string name="voice_input_settings_elevenlabs_batch_remove_hesitations">Remove hesitation sounds</string>
+    <string name="voice_input_settings_elevenlabs_batch_remove_hesitations_subtitle">Drop leftover elongated sounds such as "eee" or "ııı" when filler words are removed. On by default.</string>
     <string name="voice_input_settings_elevenlabs_batch_numbers_format">Numbers format</string>
     <string name="voice_input_settings_elevenlabs_batch_tag_audio_events">Tag audio events</string>
     <string name="voice_input_settings_elevenlabs_batch_tag_audio_events_subtitle">Mark non-speech sounds such as [laughter] or [music] in the transcript. Off by default.</string>
