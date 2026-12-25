@@ -38,15 +38,22 @@ Kural `ElevenLabsProtocol.effectiveCommitStrategy` ve `isV3Live` içinde; URL te
 
 ## Dil
 
-Dil ayrı bir ayar değil: klavyenin etkin dilleri (`BackendConfig.languages`) sırasıyla
-gider. İlk dil `language_code`, kalanlar `secondary_languages` olur. Masaüstünde
-`language = "tr"`, `secondary_languages = ["en"]` yazan kurulum, telefonda tr+en etkin
-klavyeye karşılık gelir. `auto` yok: dil ipucu her zaman gönderilir.
+Dil artık klavyenin etkin dillerinden (`BackendConfig.languages`) türetilmiyor.
+Ses girişi → ElevenLabs altında **Main language** ve **Secondary languages**
+ayarları var: ana dil 2-3 harfli bir kod, ikinciller virgülle ayrılmış kodlar
+(ör. `en, de`; en fazla 3, tekrarlar atılır). İlk açılışta varsayılan seçimler
+klavyenin etkin dillerinden gelir: ana dil klavyenin geçerli dili, ikinciller
+diğer etkin diller. Ayarlar ilk açıldığında bu değerler kaydedilir; sonrasında
+yalnızca ayardaki seçim kullanılır. Ana dil hem Live hem Batch'te `language_code` olarak gider; ikinciller yalnız Live'da
+`secondary_languages` olarak gönderilir. Batch yalnız ana dili kullanır. `auto`
+yok: ana dil her zaman gönderilir, boş veya geçersiz ikinciller yok sayılır.
 
 ## Varsayılanlar
 
 Varsayılanlar masaüstü panelindeki değerlerle aynı: `scribe_v3_live`,
 `turn_prediction`, `2.5`, çok dilli açık, arka plan filtresi ve keepalive kapalı.
+Dil ayarlarının ilk değerleri klavyenin etkin dillerinden alınır; kullanıcı
+değiştirdikten sonra bu seçimler geçerli kalır.
 Çok dilli mod kısa yabancı cümleleri de yazıya dökebildiği için İngilizce ağırlıklı
 kullanımda kapatılabilir; ayar `Ses girişi → Dictation engine → ElevenLabs` altında.
 

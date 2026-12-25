@@ -52,8 +52,31 @@ object ElevenLabsProtocol {
     /** Docs: up to 50 keyterms per session. */
     const val MAX_KEYTERMS = 50
 
-    /** The keyboard sends its active languages as hints; three is plenty for one take. */
+    /** The endpoint accepts a few secondary hints around the main language. */
     const val MAX_SECONDARY_LANGUAGES = 3
+
+    /**
+     * A 2-3 letter language code such as "tr"; blank, "auto" or anything
+     * malformed becomes null so the request simply omits the hint.
+     */
+    fun normalizeLanguageCode(value: String?): String? {
+        val code = value?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (code.length !in 2..3) return null
+        if (code == "auto") return null
+        if (!code.all { it in 'a'..'z' }) return null
+        return code
+    }
+
+    /** Parse comma-separated secondary language codes, dropping the main language and duplicates. */
+    fun parseSecondaryLanguages(value: String?, mainLanguage: String? = null): List<String> {
+        val main = normalizeLanguageCode(mainLanguage)
+        return value.orEmpty()
+            .split(',', ';', ' ', '\t', '\n')
+            .mapNotNull { normalizeLanguageCode(it) }
+            .filter { it != main }
+            .distinct()
+            .take(MAX_SECONDARY_LANGUAGES)
+    }
 
     /** Scribe v3 Live is the only model that accepts turn prediction and the newer options. */
     fun isV3Live(model: String): Boolean = model.startsWith(MODEL_SCRIBE_V3_LIVE)

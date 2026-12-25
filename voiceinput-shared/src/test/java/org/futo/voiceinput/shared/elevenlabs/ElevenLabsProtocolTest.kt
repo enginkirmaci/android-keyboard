@@ -107,6 +107,24 @@ class ElevenLabsProtocolTest {
         assertEquals(listOf("en", "de", "fr"), params["secondary_languages"])
         assertEquals(listOf("Engin+Omarchy"), params["keyterms"])
     }
+
+    @Test
+    fun `language codes are normalized and secondary lists are bounded`() {
+        assertEquals("tr", ElevenLabsProtocol.normalizeLanguageCode(" TR "))
+        assertEquals(null, ElevenLabsProtocol.normalizeLanguageCode("auto"))
+        assertEquals(null, ElevenLabsProtocol.normalizeLanguageCode(""))
+        assertEquals(null, ElevenLabsProtocol.normalizeLanguageCode("english"))
+
+        assertEquals(
+            listOf("en", "de", "fr"),
+            ElevenLabsProtocol.parseSecondaryLanguages("EN, tr, de, en, fr, es", "tr")
+        )
+        assertEquals(
+            emptyList<String>(),
+            ElevenLabsProtocol.parseSecondaryLanguages("not-a-code, 123", "tr")
+        )
+    }
+
     @Test
     fun `custom endpoint is used verbatim`() {
         val url = ElevenLabsProtocol.buildUrl(endpoint = "wss://example.test/realtime")

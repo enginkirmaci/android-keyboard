@@ -770,6 +770,10 @@ Default is %1$s</string>
     <string name="voice_input_settings_elevenlabs_mode">Dictation mode</string>
     <string name="voice_input_settings_elevenlabs_mode_live">Live</string>
     <string name="voice_input_settings_elevenlabs_mode_batch">Batch</string>
+    <string name="voice_input_settings_elevenlabs_language">Main language</string>
+    <string name="voice_input_settings_elevenlabs_secondary_languages">Secondary languages</string>
+    <string name="voice_input_settings_elevenlabs_secondary_languages_subtitle">Comma-separated codes such as en, de. Used in Live mode to narrow detection around the main language.</string>
+    <string name="voice_input_settings_elevenlabs_secondary_languages_placeholder">e.g. en, de</string>
     <string name="voice_input_settings_elevenlabs_batch_tip">Batch records the whole take and sends it to ElevenLabs for transcription after you stop. There is no live transcript; the text appears once when it is ready. Removing filler words and hesitation sounds, and writing numbers as digits, are on by default; audio-event tags are off.</string>
     <string name="voice_input_settings_elevenlabs_batch_no_verbatim">Remove filler words</string>
     <string name="voice_input_settings_elevenlabs_batch_no_verbatim_subtitle">Drop filler words, repetitions and false starts from the transcript. On by default.</string>

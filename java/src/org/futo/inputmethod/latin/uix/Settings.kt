@@ -42,7 +42,10 @@ import org.futo.inputmethod.latin.Subtypes
 import org.futo.inputmethod.latin.SubtypesSetting
 import org.futo.inputmethod.latin.uix.theme.presets.ClassicMaterialDark
 import org.futo.inputmethod.v2keyboard.LayoutManager
+import org.futo.voiceinput.shared.types.getLanguageFromWhisperString
+import org.futo.voiceinput.shared.types.toWhisperString
 import java.io.File
+import java.util.Locale
 
 // Used before first unlock (direct boot)
 private object DefaultDataStore : DataStore<Preferences> {
@@ -459,6 +462,38 @@ val ELEVENLABS_MODE = SettingsKey(
     key = stringPreferencesKey("elevenLabsMode"),
     default = ELEVENLABS_MODE_LIVE
 )
+
+/**
+ * ElevenLabs dictation language (a 2-3 letter code). Blank until the user
+ * picks one; until then the keyboard's current main language is the default.
+ */
+val ELEVENLABS_LANGUAGE = SettingsKey(
+    key = stringPreferencesKey("elevenLabsLanguage"),
+    default = ""
+)
+
+/**
+ * ElevenLabs live: comma-separated secondary language codes that narrow
+ * detection around [ELEVENLABS_LANGUAGE]. Blank until chosen; until then the
+ * keyboard's other active languages are the default. Batch uses only the main language.
+ */
+val ELEVENLABS_SECONDARY_LANGUAGES = SettingsKey(
+    key = stringPreferencesKey("elevenLabsSecondaryLanguages"),
+    default = ""
+)
+
+/**
+ * The keyboard's current main language and its remaining active languages,
+ * used as the initial ElevenLabs language selections until the user picks.
+ */
+fun defaultElevenLabsLanguageCodes(locales: List<Locale>): Pair<String, String> {
+    val codes = locales
+        .mapNotNull { runCatching { getLanguageFromWhisperString(it.language) }.getOrNull() }
+        .map { it.toWhisperString() }
+        .distinct()
+    val main = codes.firstOrNull() ?: "tr"
+    return main to codes.drop(1).joinToString(",")
+}
 
 /** Batch: omit filler words, repetitions and false starts (`no_verbatim`). On by default. */
 val ELEVENLABS_BATCH_NO_VERBATIM = SettingsKey(

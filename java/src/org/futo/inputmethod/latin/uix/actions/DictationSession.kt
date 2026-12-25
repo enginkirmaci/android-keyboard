@@ -22,10 +22,12 @@ import org.futo.inputmethod.latin.uix.ELEVENLABS_BATCH_TAG_AUDIO_EVENTS
 import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT
 import org.futo.inputmethod.latin.uix.ELEVENLABS_FILTER_BACKGROUND
 import org.futo.inputmethod.latin.uix.ELEVENLABS_KEEPALIVE_MS
+import org.futo.inputmethod.latin.uix.ELEVENLABS_LANGUAGE
 import org.futo.inputmethod.latin.uix.ELEVENLABS_MODE
 import org.futo.inputmethod.latin.uix.ELEVENLABS_MODE_BATCH
 import org.futo.inputmethod.latin.uix.ELEVENLABS_MODEL
 import org.futo.inputmethod.latin.uix.ELEVENLABS_MULTILANG
+import org.futo.inputmethod.latin.uix.ELEVENLABS_SECONDARY_LANGUAGES
 import org.futo.inputmethod.latin.uix.ELEVENLABS_SILENCE_SECS
 import org.futo.inputmethod.latin.uix.ENABLE_SOUND
 import org.futo.inputmethod.latin.uix.KeyboardManagerForAction
@@ -37,6 +39,7 @@ import org.futo.inputmethod.latin.uix.USE_PERSONAL_DICT
 import org.futo.inputmethod.latin.uix.USE_VAD_AUTOSTOP
 import org.futo.inputmethod.latin.uix.VOICE_BACKEND
 import org.futo.inputmethod.latin.uix.VOICE_BACKEND_ELEVENLABS
+import org.futo.inputmethod.latin.uix.defaultElevenLabsLanguageCodes
 import org.futo.inputmethod.latin.uix.getSetting
 import org.futo.inputmethod.latin.uix.setSetting
 import org.futo.inputmethod.latin.uix.settings.SettingsActivity
@@ -92,6 +95,19 @@ fun chooseDictationEngine(manager: KeyboardManagerForAction): DictationEngine {
         return DictationEngine.NoModel(locales.firstOrNull() ?: Locale.ROOT)
     } else {
         val backend = if (useCloudEngine) {
+            val defaultLanguages = defaultElevenLabsLanguageCodes(locales)
+            val storedLanguage = context.getSetting(ELEVENLABS_LANGUAGE)
+            val storedSecondary = context.getSetting(ELEVENLABS_SECONDARY_LANGUAGES)
+            val languageCode = storedLanguage.ifBlank { defaultLanguages.first }
+            val secondaryValue = if (storedLanguage.isBlank() && storedSecondary.isBlank()) {
+                defaultLanguages.second
+            } else {
+                storedSecondary
+            }
+            val secondaryLanguages = ElevenLabsProtocol.parseSecondaryLanguages(
+                secondaryValue,
+                languageCode
+            )
             if (context.getSetting(ELEVENLABS_MODE) == ELEVENLABS_MODE_BATCH) {
                 ElevenLabsBatchBackend(
                     apiKey = context.getSetting(ELEVENLABS_API_KEY),
@@ -99,6 +115,7 @@ fun chooseDictationEngine(manager: KeyboardManagerForAction): DictationEngine {
                     removeHesitations = context.getSetting(ELEVENLABS_BATCH_REMOVE_HESITATIONS),
                     numbersFormat = context.getSetting(ELEVENLABS_BATCH_NUMBERS_FORMAT),
                     tagAudioEvents = context.getSetting(ELEVENLABS_BATCH_TAG_AUDIO_EVENTS),
+                    languageCode = languageCode,
                 )
             } else {
                 ElevenLabsBackend(
@@ -111,7 +128,9 @@ fun chooseDictationEngine(manager: KeyboardManagerForAction): DictationEngine {
                     filterBackgroundAudio = context.getSetting(ELEVENLABS_FILTER_BACKGROUND),
                     multilangMode = context.getSetting(ELEVENLABS_MULTILANG),
                     keepaliveIntervalMs = context.getSetting(ELEVENLABS_KEEPALIVE_MS)
-                        .toLongOrNull() ?: 0L
+                        .toLongOrNull() ?: 0L,
+                    languageCode = languageCode,
+                    secondaryLanguages = secondaryLanguages
                 )
             }
         } else {

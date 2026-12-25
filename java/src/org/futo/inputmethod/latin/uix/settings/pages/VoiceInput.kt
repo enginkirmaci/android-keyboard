@@ -2,11 +2,17 @@ package org.futo.inputmethod.latin.uix.settings.pages
 
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -16,6 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
 import org.futo.inputmethod.latin.R
+import org.futo.inputmethod.latin.RichInputMethodManager
 import org.futo.inputmethod.latin.uix.ANIMATE_BUBBLE
 import org.futo.inputmethod.latin.uix.AUDIO_FOCUS
 import org.futo.inputmethod.latin.uix.AUTO_ENTER_AFTER_DICTATION
@@ -33,11 +40,13 @@ import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT_TURN_PREDICTION
 import org.futo.inputmethod.latin.uix.ELEVENLABS_COMMIT_VAD
 import org.futo.inputmethod.latin.uix.ELEVENLABS_FILTER_BACKGROUND
 import org.futo.inputmethod.latin.uix.ELEVENLABS_KEEPALIVE_MS
+import org.futo.inputmethod.latin.uix.ELEVENLABS_LANGUAGE
 import org.futo.inputmethod.latin.uix.ELEVENLABS_MODE
 import org.futo.inputmethod.latin.uix.ELEVENLABS_MODE_BATCH
 import org.futo.inputmethod.latin.uix.ELEVENLABS_MODE_LIVE
 import org.futo.inputmethod.latin.uix.ELEVENLABS_MODEL
 import org.futo.inputmethod.latin.uix.ELEVENLABS_MULTILANG
+import org.futo.inputmethod.latin.uix.ELEVENLABS_SECONDARY_LANGUAGES
 import org.futo.inputmethod.latin.uix.ELEVENLABS_SILENCE_SECS
 import org.futo.inputmethod.latin.uix.PREFER_BLUETOOTH
 import org.futo.inputmethod.latin.uix.SYSTEM_VOICE_INPUT_PACKAGE
@@ -50,6 +59,7 @@ import org.futo.inputmethod.latin.uix.VOICE_BACKEND
 import org.futo.inputmethod.latin.uix.VOICE_BACKEND_ELEVENLABS
 import org.futo.inputmethod.latin.uix.VOICE_BACKEND_WHISPER
 import org.futo.inputmethod.latin.uix.VOICE_ONLY_KEYBOARD
+import org.futo.inputmethod.latin.uix.defaultElevenLabsLanguageCodes
 import org.futo.inputmethod.latin.uix.settings.DropDownPickerSettingItem
 import org.futo.inputmethod.latin.uix.settings.SettingItem
 import org.futo.inputmethod.latin.uix.settings.SettingTextField
@@ -65,6 +75,8 @@ import org.futo.inputmethod.latin.uix.settings.userSettingToggleDataStore
 import org.futo.inputmethod.latin.uix.theme.Typography
 import org.futo.voiceinput.shared.elevenlabs.ElevenLabsProtocol
 import org.futo.voiceinput.shared.elevenlabs.ElevenLabsBatchProtocol
+import org.futo.voiceinput.shared.types.Language
+import org.futo.voiceinput.shared.types.toWhisperString
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -303,8 +315,8 @@ val VoiceInputMenu = UserSettingsMenu(
 
 /**
  * The recognizer options the desktop Scribe panel exposes: what the model hears,
- * not how the text is typed. Defaults match that panel, language stays the
- * keyboard's own: the first active language is the primary hint.
+ * not how the text is typed. The dictation languages are chosen here rather
+ * than derived from the keyboard's active languages.
  */
 @Composable
 private fun ElevenLabsRecognizerSettings() {
@@ -321,6 +333,77 @@ private fun ElevenLabsRecognizerSettings() {
                 if (it == ELEVENLABS_MODE_BATCH) R.string.voice_input_settings_elevenlabs_mode_batch
                 else R.string.voice_input_settings_elevenlabs_mode_live
             )
+        }
+    )
+
+    val context = LocalContext.current
+    val defaultLanguages = remember {
+        runCatching {
+            RichInputMethodManager.init(context)
+            defaultElevenLabsLanguageCodes(
+                RichInputMethodManager.getInstance().currentSubtypeLocales
+            )
+        }.getOrElse { "tr" to "" }
+    }
+    val language = useDataStore(ELEVENLABS_LANGUAGE)
+    val secondaryLanguages = useDataStore(ELEVENLABS_SECONDARY_LANGUAGES)
+    val languageCode = language.value.ifBlank { defaultLanguages.first }
+    val secondaryValue = if (language.value.isBlank() && secondaryLanguages.value.isBlank()) {
+        defaultLanguages.second
+    } else {
+        secondaryLanguages.value
+    }
+
+    // Keep the keyboard's current languages as the initial selections, then
+    // let the user's explicit choices win from here on.
+    LaunchedEffect(Unit) {
+        if (language.value.isBlank()) {
+            language.setValue(defaultLanguages.first)
+            if (secondaryLanguages.value.isBlank() && defaultLanguages.second.isNotEmpty()) {
+                secondaryLanguages.setValue(defaultLanguages.second)
+            }
+        }
+    }
+
+    val languageOptions = remember(languageCode) {
+        (Language.values().map { it.toWhisperString() } + languageCode)
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+    DropDownPickerSettingItem(
+        label = stringResource(R.string.voice_input_settings_elevenlabs_language),
+        options = languageOptions,
+        selection = languageCode,
+        onSet = { language.setValue(it) },
+        getDisplayName = { languageDisplayName(it) }
+    )
+
+    SettingItem(
+        title = stringResource(R.string.voice_input_settings_elevenlabs_secondary_languages),
+        content = {},
+        subcontent = {
+            Column {
+                Text(
+                    stringResource(R.string.voice_input_settings_elevenlabs_secondary_languages_subtitle),
+                    style = Typography.SmallMl,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextField(
+                    value = secondaryValue,
+                    onValueChange = { secondaryLanguages.setValue(it) },
+                    placeholder = {
+                        Text(
+                            stringResource(
+                                R.string.voice_input_settings_elevenlabs_secondary_languages_placeholder
+                            )
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                )
+            }
         }
     )
 
@@ -423,6 +506,15 @@ private fun ElevenLabsRecognizerSettings() {
             subtitle = stringResource(R.string.voice_input_settings_elevenlabs_multilang_subtitle),
             setting = ELEVENLABS_MULTILANG
         )
+    }
+}
+
+private fun languageDisplayName(code: String): String {
+    val name = Locale.forLanguageTag(code).getDisplayLanguage(Locale.getDefault())
+    return if (name.isNullOrBlank() || name.equals(code, ignoreCase = true)) {
+        code
+    } else {
+        "$name ($code)"
     }
 }
 

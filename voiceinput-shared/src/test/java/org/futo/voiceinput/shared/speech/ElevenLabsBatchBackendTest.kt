@@ -45,7 +45,11 @@ class ElevenLabsBatchBackendTest {
     @Test
     fun `accumulates the take and posts one finished wav with the batch defaults`() {
         withServer(listOf(200 to """{"text":"  batch sonucu  "}""")) { endpoint, captured ->
-            val backend = ElevenLabsBatchBackend(apiKey = "test-key", endpoint = endpoint)
+            val backend = ElevenLabsBatchBackend(
+                apiKey = "test-key",
+                endpoint = endpoint,
+                languageCode = "tr",
+            )
             val callbacks = RecordingCallbacks()
             backend.start(config, callbacks)
 
@@ -72,6 +76,30 @@ class ElevenLabsBatchBackendTest {
             assertTrue(hasField(body, "keyterms", "Warp"))
             assertTrue(hasField(body, "keyterms", "Scribe"))
             assertFalse(hasField(body, "keyterms", " "))
+        }
+    }
+
+    @Test
+    fun `batch uses the configured main language instead of the keyboard languages`() {
+        withServer(listOf(200 to """{"text":"merhaba"}""")) { endpoint, captured ->
+            val englishConfig = BackendConfig(
+                languages = linkedSetOf(Language.English),
+                glossary = emptyList(),
+                canExpandSpace = true,
+                hardCapMs = null,
+            )
+            val backend = ElevenLabsBatchBackend(
+                apiKey = "test-key",
+                endpoint = endpoint,
+                languageCode = "tr",
+            )
+            backend.start(englishConfig, RecordingCallbacks())
+            backend.push(FloatArray(16_000) { 0.1f })
+            runBlocking { backend.finish() }
+
+            val body = String(captured[0].body, Charsets.ISO_8859_1)
+            assertTrue(hasField(body, "language_code", "tr"))
+            assertFalse(hasField(body, "language_code", "en"))
         }
     }
 

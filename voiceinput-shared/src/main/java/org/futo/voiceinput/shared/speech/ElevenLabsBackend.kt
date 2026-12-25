@@ -10,7 +10,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.futo.voiceinput.shared.elevenlabs.ElevenLabsClient
 import org.futo.voiceinput.shared.elevenlabs.ElevenLabsProtocol
 import org.futo.voiceinput.shared.soniox.PcmFormat
-import org.futo.voiceinput.shared.types.toWhisperString
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -31,6 +30,8 @@ class ElevenLabsBackend(
     private val filterBackgroundAudio: Boolean = false,
     private val multilangMode: Boolean = false,
     private val keepaliveIntervalMs: Long = 0,
+    private val languageCode: String? = null,
+    private val secondaryLanguages: List<String> = emptyList(),
 ) : SpeechBackend {
     companion object {
         private const val TAG = "ElevenLabsBackend"
@@ -59,7 +60,6 @@ class ElevenLabsBackend(
     private var failure: BackendError? = null
 
     private var callbacks: BackendCallbacks? = null
-    private var languageCode: String? = null
     private val sentBytes = AtomicInteger(0)
 
     private val listener = object : ElevenLabsClient.Listener {
@@ -112,21 +112,20 @@ class ElevenLabsBackend(
             return
         }
 
-        // The keyboard's active languages arrive as a set that preserves their order,
-        // so the first one is the primary language and the rest are hints.
-        val codes = config.languages
-            .mapNotNull { runCatching { it.toWhisperString() }.getOrNull() }
+        // Dictation languages are chosen explicitly in settings; the keyboard's
+        // active languages are not used as hints for the cloud engine.
+        val primary = ElevenLabsProtocol.normalizeLanguageCode(languageCode)
+        val secondaries = secondaryLanguages
+            .mapNotNull { ElevenLabsProtocol.normalizeLanguageCode(it) }
+            .filter { it != primary }
             .distinct()
-
-        // One primary language plus optional secondary hints; the API takes a single
-        // language_code, everything else goes to secondary_languages.
-        languageCode = codes.firstOrNull()
+            .take(ElevenLabsProtocol.MAX_SECONDARY_LANGUAGES)
 
         val url = ElevenLabsProtocol.buildUrl(
             endpoint = endpoint,
             model = model,
-            languageCode = languageCode,
-            secondaryLanguages = codes.drop(1),
+            languageCode = primary,
+            secondaryLanguages = secondaries,
             keyterms = config.glossary.filter { it.isNotBlank() }.map { it.trim() },
             commitStrategy = commitStrategy,
             silenceThresholdSecs = silenceThresholdSecs,

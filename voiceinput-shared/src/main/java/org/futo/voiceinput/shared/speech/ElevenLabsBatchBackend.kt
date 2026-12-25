@@ -5,7 +5,7 @@ import kotlinx.coroutines.CancellationException
 import org.futo.voiceinput.shared.elevenlabs.ElevenLabsBatchClient
 import org.futo.voiceinput.shared.elevenlabs.ElevenLabsBatchProtocol
 import org.futo.voiceinput.shared.elevenlabs.ElevenLabsBatchResult
-import org.futo.voiceinput.shared.types.toWhisperString
+import org.futo.voiceinput.shared.elevenlabs.ElevenLabsProtocol
 import java.nio.FloatBuffer
 
 /**
@@ -23,6 +23,7 @@ class ElevenLabsBatchBackend(
     private val removeHesitations: Boolean = ElevenLabsBatchProtocol.REMOVE_HESITATIONS_DEFAULT,
     private val numbersFormat: String = ElevenLabsBatchProtocol.DEFAULT_NUMBERS_FORMAT,
     private val tagAudioEvents: Boolean = ElevenLabsBatchProtocol.TAG_AUDIO_EVENTS_DEFAULT,
+    private val languageCode: String? = null,
     private val sampleRate: Int = 16000,
     private val initialCapacitySamples: Int = 16000 * 30,
 ) : SpeechBackend {
@@ -88,12 +89,9 @@ class ElevenLabsBatchBackend(
         val samples = buffer.array().copyOf(writtenSamples)
         val wav = ElevenLabsBatchProtocol.encodeWav(samples, sampleRate)
 
-        // The keyboard's active languages preserve their order: the first is
-        // the primary hint, as with the live WebSocket.
-        val languageCode = cfg.languages
-            .mapNotNull { runCatching { it.toWhisperString() }.getOrNull() }
-            .distinct()
-            .firstOrNull()
+        // The batch endpoint takes only the explicit main language; secondary
+        // languages are a live-session option.
+        val mainLanguage = ElevenLabsProtocol.normalizeLanguageCode(languageCode)
         val keyterms = cfg.glossary
             .filter { it.isNotBlank() }
             .map { it.trim() }
@@ -105,7 +103,7 @@ class ElevenLabsBatchBackend(
             batchClient.transcribe(
                 wav = wav,
                 fileName = "take.wav",
-                languageCode = languageCode,
+                languageCode = mainLanguage,
                 keyterms = keyterms,
                 noVerbatim = noVerbatim,
                 removeHesitations = removeHesitations,
